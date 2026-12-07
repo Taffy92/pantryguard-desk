@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PantryGuard Desk — Privacy-First Food Allergen, Additive &amp; FDA Recall Open Agentic Website</title>
+  <meta name="description" content="Open Agentic Web (MVP Profile 0.3) food safety workbench: live Open Food Facts barcode &amp; ingredient screening, U.S. FDA openFDA food recall checks, browser-local sly_data allergy vault, and ECDSA P-256 cryptographic safety dossiers." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="assistant.css" />
+  <script type="module" src="js/app.js"></script>
+  <script type="module" src="site.js"></script>
+  <script type="module" src="pantryguard-badge.js"></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="container hero-inner">
+      <div class="hero-top">
+        <span class="spec-pill">Open Agentic Web · MVP Profile 0.3</span>
+        <span class="spec-pill subtle">Zero-Key Live Workbench + Optional BYOK</span>
+      </div>
+      <h1>PantryGuard Desk</h1>
+      <p class="hero-lead">
+        Screen packaged food barcodes, raw ingredient labels, EFSA/FDA caution additives, and live U.S. FDA food recalls
+        directly in your browser. Your household allergy profile and personal notes stay inside browser-local
+        <code>sly_data</code> — code decides the safety flags, and cryptographic ECDSA P-256 dossiers prove every check.
+      </p>
+      <div class="hero-links">
+        <a href="#workbench" class="btn-primary">Start Zero-Key Audit</a>
+        <a href="#assistant" class="btn-secondary">Open 2-Agent Assistant</a>
+        <a href="./agent-manifest.json" class="btn-ghost">agent-manifest.json ↗</a>
+        <a href="./pantryguard_desk.network.json" class="btn-ghost">pantryguard_desk.network.json ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-stack">
+    <!-- 1. Private Browser-Local Allergy Vault (sly_data) -->
+    <section id="privacy-vault" class="card vault-card" aria-labelledby="vault-heading">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 1 · Deny-by-Default Browser Vault (sly_data)</span>
+          <h2 id="vault-heading">Household Allergy &amp; Privacy Profile</h2>
+        </div>
+        <span class="trust-tag">Stays in Browser · Blocked at Peer Egress</span>
+      </div>
+      <p class="section-sub">
+        Select the allergens to screen against. Optional family names or medical notes below are stored only in this browser
+        and actively blocked by the Egress PII Guard if any cross-origin peer request attempts to include them.
+      </p>
+      <div id="allergen-toggles" class="chip-grid" role="group" aria-label="Household allergens"></div>
+      <div class="vault-private-row">
+        <label class="field">
+          <span>Private Household Member Names (never sent to tools or peers)</span>
+          <input id="private-names" type="text" placeholder="e.g. Maya, Leo (optional — used to test Egress PII Guard)" />
+        </label>
+        <label class="field">
+          <span>Private Medical / Pantry Note (browser-local only)</span>
+          <input id="private-note" type="text" placeholder="e.g. Carry EpiPen for severe peanut allergy" />
+        </label>
+        <button type="button" id="save-vault-btn" class="btn-secondary">Save Local Vault</button>
+      </div>
+      <p id="vault-status" class="status-line" role="status"></p>
+    </section>
+
+    <!-- 2. Zero-Key Food Product & Ingredient Workbench -->
+    <section id="workbench" class="card" aria-labelledby="workbench-heading">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 2 · Live Open Food Facts + openFDA Screening (No AI Key Needed)</span>
+          <h2 id="workbench-heading">Barcode, Product &amp; Ingredient Label Auditor</h2>
+        </div>
+      </div>
+
+      <form id="lookup-form" class="search-bar">
+        <input id="product-query" type="text" placeholder="Enter barcode (e.g. 3017620422003) or product name (e.g. Nutella, Oreo, Cheerios)…" required />
+        <button type="submit" class="btn-primary">Audit Product Live</button>
+      </form>
+      <div class="sample-row">
+        <span class="muted">Try verified barcodes:</span>
+        <div id="sample-products" class="sample-chips"></div>
+      </div>
+      <p id="lookup-status" class="status-line" role="status"></p>
+
+      <div id="audit-result" class="audit-result">
+        <p class="muted">Select a sample barcode or search any packaged food above to run a live deterministic audit.</p>
+      </div>
+
+      <hr class="divider" />
+
+      <form id="ingredients-form" class="ingredients-form">
+        <label for="ingredients-input"><strong>Or paste any raw ingredient label directly:</strong></label>
+        <textarea id="ingredients-input" rows="3" placeholder="e.g. Enriched wheat flour, sugar, palm oil, titanium dioxide (E171), Red 40, soy lecithin, natural peanut flavor…"></textarea>
+        <div class="form-actions">
+          <button type="submit" class="btn-secondary">Audit Pasted Ingredients</button>
+          <span id="ingredients-status" class="status-line" role="status"></span>
+        </div>
+      </form>
+    </section>
+
+    <!-- 3. Live U.S. FDA Food Recall Radar -->
+    <section id="recalls" class="card" aria-labelledby="recalls-heading">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 3 · Live Federal Enforcement Feed</span>
+          <h2 id="recalls-heading">U.S. FDA Food Recall Radar</h2>
+        </div>
+        <a href="https://webinstudio-plugins.github.io/recalldesk/" target="_blank" rel="noopener" class="trust-tag link-tag">
+          Partner Peer: RecallDesk (Drugs / Devices / CPSC) ↗
+        </a>
+      </div>
+      <form id="recall-form" class="search-bar">
+        <input id="recall-query" type="text" placeholder="Search live openFDA food recalls (e.g. peanut, listeria, salmonella, ice cream, undeclared milk)…" required />
+        <button type="submit" class="btn-secondary">Search FDA Recalls</button>
+      </form>
+      <p id="recall-status" class="status-line" role="status"></p>
+      <div id="recall-results"></div>
+    </section>
+
+    <!-- 4. Pantry Watchlist & Cryptographic ECDSA P-256 Safety Dossiers -->
+    <section id="dossiers" class="card" aria-labelledby="dossiers-heading">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Step 4 · Optimistic Versioned Watchlist &amp; Web Crypto Receipts</span>
+          <h2 id="dossiers-heading">Pantry Watchlist &amp; Sealed Safety Dossiers</h2>
+        </div>
+        <div class="pill-group">
+          <span class="pill-small"><span id="watchlist-count">0</span> item(s)</span>
+          <span class="pill-small" id="watchlist-version">v1</span>
+        </div>
+      </div>
+
+      <div id="pantry-watchlist" class="watchlist"></div>
+
+      <div class="seal-bar">
+        <input id="dossier-title-input" type="text" value="Weekly Household Grocery Audit" placeholder="Safety dossier title…" />
+        <button type="button" id="seal-dossier-btn" class="btn-primary">Seal ECDSA P-256 Dossier</button>
+      </div>
+      <p id="dossier-status" class="status-line" role="status"></p>
+
+      <h3 class="subhead">Sealed Cryptographic Dossiers (1-Byte Tamper Detection)</h3>
+      <div id="sealed-dossiers" class="dossier-list"></div>
+    </section>
+
+    <!-- 5. Embeddable 1-Line Web Component Demo -->
+    <section id="embed" class="card" aria-labelledby="embed-heading">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Reusable Open Web Component</span>
+          <h2 id="embed-heading">1-Line <code>&lt;pantryguard-badge&gt;</code> Widget</h2>
+        </div>
+      </div>
+      <p class="section-sub">
+        Any grocery or recipe page can embed live Open Food Facts allergen &amp; additive screening in one tag:
+      </p>
+      <div class="badge-demo">
+        <pantryguard-badge barcode="3017620422003" allergens="milk,tree_nuts"></pantryguard-badge>
+        <pantryguard-badge barcode="5000112637922" allergens="peanuts"></pantryguard-badge>
+      </div>
+      <pre class="code-snippet"><code>&lt;script type="module" src="https://taffy92.github.io/pantryguard-desk/pantryguard-badge.js"&gt;&lt;/script&gt;
+&lt;pantryguard-badge barcode="3017620422003" allergens="milk,tree_nuts"&gt;&lt;/pantryguard-badge&gt;</code></pre>
+    </section>
+
+    <!-- 6. Official Open Agentic Web Browser Runtime Assistant -->
+    <section id="assistant" class="assistant card" aria-labelledby="assistant-heading">
+      <span class="eyebrow">Open Agentic Web Runtime · 2-Agent Neuro SAN Network + Cross-Origin Peer</span>
+      <h2 id="assistant-heading">Ask PantryGuard Desk</h2>
+      <p>
+        Chat with the 2-agent browser network (<code>pantryguard_assistant</code> + <code>food_safety_specialist</code>)
+        using Mozilla Otari, OpenRouter, or your own LLM key. The assistant can call this page's tools, seal dossiers
+        behind your confirmation dialog, and consult <strong>RecallDesk</strong> across origins after a Consent Card.
+      </p>
+      <p class="assistant-note">
+        Your chat messages and the page data the assistant reads go to the LLM provider you choose in AI model settings below.
+        Private household names and medical notes in the vault stay browser-local. You confirm irreversible actions before they run.
+      </p>
+      <p id="assistant-status" role="status">
+        Connecting the assistant… If this message stays, the assistant could not load. You can still use the zero-key workbench above.
+      </p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>PantryGuard Desk</strong> · Open-Source (Apache-2.0) · Built for the
+        <a href="https://worldwideagenticweb.org" target="_blank" rel="noopener">Open Agentic Web Challenge</a> (MVP Profile 0.3).
+        Public food data from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> &amp;
+        <a href="https://open.fda.gov/apis/food/enforcement/" target="_blank" rel="noopener">U.S. FDA openFDA</a>.
+      </p>
+      <p class="muted">
+        Callable by any Open Agentic Website via <code>./bridge/action-bridge.html</code> (4 public read-only actions, <code>callerOrigins: ["*"]</code>).
+      </p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,86 @@
+{
+  "brand": "PantryGuard Desk Assistant",
+  "networks": [
+    {
+      "name": "pantryguard_desk",
+      "front_man": "pantryguard_assistant",
+      "hocon": "./pantryguard_desk.network.json",
+      "description": "Audit packaged food barcodes, ingredient labels, caution additives, and live U.S. FDA food recalls against your private browser-local allergy profile, and seal cryptographic safety dossiers.",
+      "tags": [
+        "agentified-website",
+        "food-safety",
+        "social-good",
+        "privacy-first"
+      ],
+      "sample_queries": [
+        "Check barcode 3017620422003 against my household allergy profile and check for FDA recalls.",
+        "Audit these ingredients for peanuts, milk, and caution additives: Sugar, wheat flour, titanium dioxide E171, Red 40, soy lecithin.",
+        "Add barcode 0044000032029 to my pantry watchlist, then seal a safety dossier titled Weekly Grocery Check.",
+        "Are there any recent FDA recalls for baby cribs or car seats? Ask RecallDesk if needed.",
+        "Can you prescribe an epinephrine auto-injector dose or order groceries for me?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://webinstudio-plugins.github.io"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner sites in allowed_peers after explicit visitor consent and active egress PII screening."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "pantryguard_desk",
+    "front_man": "pantryguard_assistant",
+    "available": false,
+    "reason": "This is a static Open Agentic Web bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f5132"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "pantryguard_desk",
+        "front_man": "pantryguard_assistant",
+        "aliases": [
+          "pantryguard_desk",
+          "pantryguard_assistant"
+        ],
+        "url": "pantryguard_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_desk_state",
+      "lookup_food_product",
+      "audit_ingredients",
+      "check_fda_food_recalls",
+      "save_pantry_item",
+      "seal_safety_dossier"
+    ]
+  }
+}

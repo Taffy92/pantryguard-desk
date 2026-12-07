@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "pantryguard_desk",
+  "front_man": "pantryguard_assistant",
+  "available": false,
+  "reason": "This is a static Open Agentic Web bundle; a public MCP facade requires an application host."
+}

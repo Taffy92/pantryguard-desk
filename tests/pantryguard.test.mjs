@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { auditFoodSafety, scanOutboundForPii, lookupFoodProduct } from "../js/audit-engine.js";
+import { DossierSigner } from "../js/crypto-receipt.js";
+import { PantryStore } from "../js/pantry-store.js";
+import { registerActions as registerSiteActions } from "../site-actions.js";
+import { registerActions as registerBridgeActions } from "../bridge/bridge-actions.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+
+test("deterministic allergen, trace, and caution additive screening", () => {
+  const res = auditFoodSafety({
+    ingredientsText:
+      "Sugar, enriched wheat flour, palm oil, hazelnuts (13%), titanium dioxide (E171), Red 40, soy lecithin.",
+    allergensTags: ["en:nuts", "en:gluten"],
+    tracesTags: ["en:milk"],
+    novaGroup: 4,
+    userAllergens: ["tree_nuts", "milk"],
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.verdict, "ALLERGEN_DETECTED");
+  assert.equal(res.directAllergenHits.length, 1);
+  assert.equal(res.directAllergenHits[0].id, "tree_nuts");
+  assert.equal(res.traceAllergenHits.length, 1);
+  assert.equal(res.traceAllergenHits[0].id, "milk");
+  assert.ok(res.additiveFlags.some((a) => a.code === "E171"));
+  assert.ok(res.additiveFlags.some((a) => a.code === "E129"));
+  assert.equal(res.novaGroup, 4);
+});
+
+test("conservative verdict never claims 100% safe and flags ongoing FDA recalls highest", () => {
+  const clean = auditFoodSafety({
+    ingredientsText: "Whole grain oats, water, sea salt.",
+    userAllergens: ["peanuts", "milk"],
+    novaGroup: 1,
+  });
+  assert.equal(clean.verdict, "NO_MATCH_FOUND");
+  assert.match(clean.verdictLabel, /Verify Physical Label/i);
+
+  const recalled = auditFoodSafety({
+    ingredientsText: "Whole grain oats, water, sea salt.",
+    userAllergens: ["peanuts"],
+    recalls: [{ status: "Ongoing", classification: "Class I", recall_number: "F-0001-2026" }],
+  });
+  assert.equal(recalled.verdict, "ACTIVE_FDA_RECALL");
+  assert.equal(recalled.activeRecallCount, 1);
+});
+
+test("active Egress PII Guard blocks emails, phones, and private household names", () => {
+  assert.equal(scanOutboundForPii("Check baby crib recalls", ["Maya"]).allowed, true);
+
+  const emailHit = scanOutboundForPii("Send recalls to alice@example.com", ["Maya"]);
+  assert.equal(emailHit.allowed, false);
+  assert.ok(emailHit.violations.includes("email_address"));
+
+  const nameHit = scanOutboundForPii("Check peanut allergy recalls for Maya", ["Maya"]);
+  assert.equal(nameHit.allowed, false);
+  assert.ok(nameHit.violations.some((v) => v.includes("Maya")));
+
+  const phoneHit = scanOutboundForPii("Call 415-555-0199 with recall status", []);
+  assert.equal(phoneHit.allowed, false);
+  assert.ok(phoneHit.violations.includes("phone_number"));
+});
+
+test("PantryStore isolates sly_data vault, enforces optimistic version, and seals tamper-evident ECDSA P-256 dossiers", async () => {
+  const offlineFetch = async () => {
+    throw new Error("offline test mode");
+  };
+  const store = new PantryStore({ persist: false, fetchFn: offlineFetch });
+  store.setPrivateVault({
+    privateMemberNames: ["Maya", "Leo"],
+    privateMedicalNote: "Severe tree nut anaphylaxis",
+    allergens: ["tree_nuts", "milk"],
+  });
+
+  const publicState = store.getPublicToolState();
+  const serialized = JSON.stringify(publicState);
+  assert.equal(serialized.includes("Maya"), false, "Private member name must never leak into tool state");
+  assert.equal(serialized.includes("anaphylaxis"), false, "Private medical note must never leak into tool state");
+
+  const addRes = await store.savePantryItem({ query: "3017620422003", action: "add" });
+  assert.equal(addRes.ok, true);
+  assert.equal(addRes.item.verdict, "ALLERGEN_DETECTED");
+
+  // Stale expectedVersion must be refused
+  const stale = await store.sealSafetyDossier({ dossierTitle: "Stale Test", expectedVersion: 1 });
+  assert.equal(stale.ok, false);
+  assert.match(stale.reason, /mismatch/i);
+
+  // Fresh expectedVersion seals cryptographically
+  const sealedRes = await store.sealSafetyDossier({
+    dossierTitle: "Weekly Grocery Audit",
+    expectedVersion: store.version,
+  });
+  assert.equal(sealedRes.ok, true);
+  assert.equal(sealedRes.algorithm, "ECDSA-P256-SHA256");
+
+  const dossier = store.dossiers[0];
+  const verifyOk = await DossierSigner.verify(dossier);
+  assert.equal(verifyOk.valid, true);
+
+  // 1-byte tamper detection
+  const tampered = structuredClone(dossier);
+  tampered.payload.title += " ";
+  const verifyFail = await DossierSigner.verify(tampered);
+  assert.equal(verifyFail.valid, false);
+  assert.match(verifyFail.reason, /tamper/i);
+});
+
+test("site-actions.js and bridge-actions.js register exact expected actions and policies", () => {
+  const siteDefs = [];
+  registerSiteActions({ register: (d) => siteDefs.push(d) });
+  const siteNames = siteDefs.map((d) => d.name).sort();
+  assert.deepEqual(siteNames, [
+    "audit_ingredients",
+    "check_fda_food_recalls",
+    "get_desk_state",
+    "lookup_food_product",
+    "save_pantry_item",
+    "seal_safety_dossier",
+  ]);
+  const sealDef = siteDefs.find((d) => d.name === "seal_safety_dossier");
+  assert.equal(sealDef.effect, "irreversible");
+
+  const bridgeDefs = [];
+  registerBridgeActions({ register: (d) => bridgeDefs.push(d) });
+  assert.equal(bridgeDefs.length, 4);
+  for (const def of bridgeDefs) {
+    assert.equal(def.effect, "read", `Bridge action ${def.name} must be read-only`);
+    assert.equal(def.availability, "bridge");
+    assert.deepEqual(def.callerOrigins, ["*"]);
+  }
+});
+
+test("offline fallback lookup works cleanly for verified sample barcodes", async () => {
+  const res = await lookupFoodProduct("3017620422003", async () => {
+    throw new Error("simulated offline");
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.product.barcode, "3017620422003");
+  assert.match(res.product.product_name, /Nutella/i);
+});
+
+test("published Open Agentic Web manifest and compiled network JSON exist and match", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "agent-manifest.json"), "utf8"));
+  const network = JSON.parse(fs.readFileSync(path.join(ROOT, "pantryguard_desk.network.json"), "utf8"));
+  assert.equal(manifest.networks[0].name, "pantryguard_desk");
+  assert.equal(manifest.networks[0].front_man, "pantryguard_assistant");
+  assert.equal(network.tools.length, 2);
+  assert.ok(fs.existsSync(path.join(ROOT, "bridge", "action-bridge.html")));
+  assert.ok(fs.existsSync(path.join(ROOT, ".well-known", "nsdeploy.json")));
+});
