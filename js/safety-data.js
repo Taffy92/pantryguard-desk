@@ -236,6 +236,12 @@ export const SafetyData = {
 
   PARTNER_SITES: [
     {
+      name: "AdditiveAtlas",
+      networkUrl: "https://taffy92.github.io/additive-atlas/additive_atlas",
+      pageUrl: "https://taffy92.github.io/additive-atlas/",
+      scope: "SHA-256 pinned food additive regulatory oracle comparing EU/EFSA, U.S./FDA, California AB 418/Prop 65, and WHO/JECFA across 28 additives.",
+    },
+    {
       name: "RecallDesk",
       networkUrl: "https://webinstudio-plugins.github.io/recalldesk/recall_desk",
       pageUrl: "https://webinstudio-plugins.github.io/recalldesk/",

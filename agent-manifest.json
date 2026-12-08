@@ -27,6 +27,7 @@
     "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [
+    "https://taffy92.github.io",
     "https://webinstudio-plugins.github.io"
   ],
   "peer_policy": {

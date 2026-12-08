@@ -26,6 +26,7 @@
     },
 
     "link_labels": {
+        "https://taffy92.github.io/additive-atlas/additive_atlas": "AdditiveAtlas (EU/EFSA vs. U.S. FDA & CA AB 418 Additive Oracle)",
         "https://webinstudio-plugins.github.io/recalldesk/recall_desk": "RecallDesk (U.S. Drug, Device & Consumer Product Recalls)"
     },
 
@@ -84,12 +85,14 @@ How to work:
 - For single barcode lookups, pasted ingredient audits, watchlist updates, or sealing dossiers, use the website_* tools directly.
 - When sealing a dossier with website_seal_safety_dossier, always call website_get_desk_state in the same turn first to obtain the latest expectedVersion.
 - For multi-product comparisons, deep additive/NOVA breakdowns, or combined allergen + FDA recall triage, delegate to food_safety_specialist with a clear request.
+- For deep cross-border regulatory status of E-numbers or food additives (EU/EFSA bans vs. U.S./FDA vs. California AB 418/Prop 65), ask additive_atlas_additive_atlas (https://taffy92.github.io/additive-atlas/additive_atlas) with a short public query containing zero personal data.
 - For non-food federal recalls (drugs, medical devices, toys, baby gear, consumer products, or vehicles), ask recalldesk_recall_desk (https://webinstudio-plugins.github.io/recalldesk/recall_desk) with a short public query containing zero personal data.
 {partner_rules}
 {cruse_rules}
 """,
             "tools": [
                 "food_safety_specialist",
+                "https://taffy92.github.io/additive-atlas/additive_atlas",
                 "https://webinstudio-plugins.github.io/recalldesk/recall_desk"
             ]
         },

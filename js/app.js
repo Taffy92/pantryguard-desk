@@ -5,6 +5,28 @@
  */
 import { SafetyData } from "./safety-data.js";
 import { PantryStore } from "./pantry-store.js";
+import { runMvp03SelfAudit } from "./self-audit.js";
+
+function renderRiskSvg(audit) {
+  const rows = [
+    { label: "Allergens", score: Math.min(100, audit.directAllergenHits.length * 45 + audit.traceAllergenHits.length * 20), color: audit.directAllergenHits.length ? "#dc2626" : audit.traceAllergenHits.length ? "#d97706" : "#10b981" },
+    { label: "Additives", score: Math.min(100, audit.additiveFlags.length * 35), color: audit.additiveFlags.some((a) => a.severity === "high") ? "#dc2626" : audit.additiveFlags.length ? "#d97706" : "#10b981" },
+    { label: "NOVA Level", score: audit.novaGroup ? audit.novaGroup * 25 : 10, color: audit.novaGroup === 4 ? "#d97706" : "#10b981" },
+    { label: "FDA Recalls", score: Math.min(100, audit.activeRecallCount * 100 + audit.totalRecallCount * 15), color: audit.activeRecallCount ? "#dc2626" : "#10b981" },
+  ];
+  const bars = rows
+    .map((r, i) => {
+      const y = 12 + i * 24;
+      const w = Math.max(8, Math.round(r.score * 2.6));
+      return `
+        <text x="0" y="${y + 12}" font-size="11" font-weight="600" fill="#334155">${r.label}</text>
+        <rect x="88" y="${y}" width="260" height="14" rx="7" fill="#e2e8f0" />
+        <rect x="88" y="${y}" width="${w}" height="14" rx="7" fill="${r.color}" />
+        <text x="356" y="${y + 11}" font-size="11" font-weight="700" fill="#0f172a">${r.score}/100</text>`;
+    })
+    .join("");
+  return `<div class="risk-svg-wrap"><svg viewBox="0 0 415 112" width="100%" height="112" role="img" aria-label="Deterministic 4-axis food risk breakdown">${bars}</svg></div>`;
+}
 
 function esc(value) {
   return String(value ?? "")
@@ -175,6 +197,7 @@ function renderAuditResult(entry) {
           : ""
       }
     </div>
+    ${renderRiskSvg(audit)}
     <div class="result-grid">
       <div>
         <h4>Household Allergen Screening</h4>
@@ -287,6 +310,52 @@ function renderDossiers() {
 }
 
 function wireEvents() {
+  // 12-Check Live MVP Profile 0.3 Self-Auditor
+  const runAudit = async () => {
+    const summary = document.querySelector("#self-audit-summary");
+    const grid = document.querySelector("#self-audit-grid");
+    if (summary) summary.textContent = "Running 12 live Open Agentic Web MVP 0.3 & cryptographic checks…";
+    const report = await runMvp03SelfAudit();
+    if (summary) {
+      summary.textContent = report.ok
+        ? `✓ ALL ${report.passed}/${report.total} MVP Profile 0.3 & Security Checks Passed!`
+        : `${report.passed}/${report.total} checks passed.`;
+    }
+    if (grid) {
+      grid.innerHTML = report.checks
+        .map(
+          (c) => `
+          <div class="check-item ${c.pass ? "pass" : "fail"}">
+            <div class="check-item-head">
+              <span>${c.pass ? "✓" : "✗"} [${esc(c.id)}] ${esc(c.name)}</span>
+            </div>
+            <span class="muted">${esc(c.detail)}</span>
+          </div>`
+        )
+        .join("");
+    }
+  };
+  document.querySelector("#run-self-audit-btn")?.addEventListener("click", runAudit);
+
+  // 1-Click Guided Judge Demo (zero API key required)
+  document.querySelector("#guided-demo-btn")?.addEventListener("click", async () => {
+    const btn = document.querySelector("#guided-demo-btn");
+    if (btn) btn.textContent = "Running Guided Demo…";
+    store.setPrivateVault({
+      privateMemberNames: ["Maya", "Leo"],
+      privateMedicalNote: "Severe tree-nut allergy (browser-local sly_data)",
+      allergens: ["peanuts", "tree_nuts", "milk"],
+    });
+    renderAllergenToggles();
+    renderPrivateVaultInputs();
+    await App.page.lookupFoodProduct("3017620422003");
+    await App.page.savePantryItem({ query: "3017620422003", action: "add" });
+    await App.page.sealSafetyDossier({ dossierTitle: "Guided Judge Demo Dossier", expectedVersion: store.version });
+    await runAudit();
+    if (btn) btn.textContent = "✓ Guided Demo Complete — Inspect Below";
+    document.querySelector("#workbench")?.scrollIntoView({ behavior: "smooth" });
+  });
+
   // Product lookup form
   const lookupForm = document.querySelector("#lookup-form");
   if (lookupForm) {

@@ -584,6 +584,47 @@ textarea:focus {
   color: var(--primary);
 }
 
+.risk-svg-wrap {
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+}
+
+.audit-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.84rem;
+}
+
+.check-item.pass {
+  border-left: 4px solid #10b981;
+}
+
+.check-item.fail {
+  border-left: 4px solid #ef4444;
+}
+
+.check-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+}
+
 @media (max-width: 720px) {
   .vault-private-row {
     grid-template-columns: 1fr;
