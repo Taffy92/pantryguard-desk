@@ -147,6 +147,43 @@ test("offline fallback lookup works cleanly for verified sample barcodes", async
   assert.match(res.product.product_name, /Nutella/i);
 });
 
+test("demo sandbox suspends persistence and restores real household state untouched", async () => {
+  const offlineFetch = async () => {
+    throw new Error("offline test mode");
+  };
+  const store = new PantryStore({ persist: false, fetchFn: offlineFetch });
+  let saveCalls = 0;
+  store.persist = true;
+  store._save = () => {
+    saveCalls += 1;
+  };
+
+  store.setPrivateVault({
+    privateMemberNames: ["RealUser"],
+    privateMedicalNote: "Real household note",
+    allergens: ["sesame"],
+  });
+  assert.equal(saveCalls, 1);
+
+  // Enter demo sandbox: writes must NOT touch storage
+  store.enterDemoSandbox();
+  store.setPrivateVault({
+    privateMemberNames: ["Maya", "Leo"],
+    privateMedicalNote: "Demo note",
+    allergens: ["peanuts", "tree_nuts", "milk"],
+  });
+  await store.savePantryItem({ query: "3017620422003", action: "add" });
+  assert.equal(saveCalls, 1, "Demo sandbox must never write to persistent storage");
+  assert.equal(store.pantryItems.length, 1);
+
+  // Exit demo sandbox: exact pre-demo state restored
+  store.exitDemoSandbox();
+  assert.deepEqual(store.privateVault.privateMemberNames, ["RealUser"]);
+  assert.deepEqual(store.privateVault.allergens, ["sesame"]);
+  assert.equal(store.pantryItems.length, 0);
+  assert.equal(saveCalls, 1);
+});
+
 test("published Open Agentic Web manifest and compiled network JSON exist and match", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, "agent-manifest.json"), "utf8"));
   const network = JSON.parse(fs.readFileSync(path.join(ROOT, "pantryguard_desk.network.json"), "utf8"));

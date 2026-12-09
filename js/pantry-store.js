@@ -16,6 +16,8 @@ const STORAGE_KEY = "pantryguard_desk_state_v1";
 export class PantryStore {
   constructor({ persist = true, fetchFn = globalThis.fetch } = {}) {
     this.persist = persist && typeof localStorage !== "undefined";
+    this.demoSandboxActive = false;
+    this._preDemoSnapshot = null;
     this.fetchFn = fetchFn;
     this.signer = new DossierSigner();
     this.listeners = new Set();
@@ -45,8 +47,44 @@ export class PantryStore {
     return () => this.listeners.delete(fn);
   }
 
+  enterDemoSandbox() {
+    if (!this.demoSandboxActive) {
+      this._preDemoSnapshot = {
+        privateVault: structuredClone(this.privateVault),
+        version: this.version,
+        pantryItems: structuredClone(this.pantryItems),
+        dossiers: structuredClone(this.dossiers),
+        lastAudit: structuredClone(this.lastAudit),
+        lastRecalls: structuredClone(this.lastRecalls),
+      };
+      this.demoSandboxActive = true;
+    }
+  }
+
+  exitDemoSandbox() {
+    if (!this.demoSandboxActive) return false;
+    if (this._preDemoSnapshot) {
+      this.privateVault = this._preDemoSnapshot.privateVault;
+      this.version = this._preDemoSnapshot.version;
+      this.pantryItems = this._preDemoSnapshot.pantryItems;
+      this.dossiers = this._preDemoSnapshot.dossiers;
+      this.lastAudit = this._preDemoSnapshot.lastAudit;
+      this.lastRecalls = this._preDemoSnapshot.lastRecalls;
+      this._preDemoSnapshot = null;
+    }
+    this.demoSandboxActive = false;
+    for (const fn of this.listeners) {
+      try {
+        fn(this);
+      } catch (err) {
+        console.error("Store listener error", err);
+      }
+    }
+    return true;
+  }
+
   _emit() {
-    if (this.persist) {
+    if (this.persist && !this.demoSandboxActive) {
       this._save();
     }
     for (const fn of this.listeners) {

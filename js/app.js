@@ -337,22 +337,38 @@ function wireEvents() {
   };
   document.querySelector("#run-self-audit-btn")?.addEventListener("click", runAudit);
 
-  // 1-Click Guided Judge Demo (zero API key required)
+  // 1-Click Guided Judge Demo (ephemeral in-memory sandbox — NEVER overwrites visitor localStorage)
   document.querySelector("#guided-demo-btn")?.addEventListener("click", async () => {
     const btn = document.querySelector("#guided-demo-btn");
-    if (btn) btn.textContent = "Running Guided Demo…";
+    if (store.demoSandboxActive) {
+      store.exitDemoSandbox();
+      renderAllergenToggles();
+      renderPrivateVaultInputs();
+      renderWatchlist();
+      renderDossiers();
+      const status = document.querySelector("#vault-status");
+      if (status) status.textContent = "Exited demo sandbox — your saved browser vault is intact.";
+      if (btn) btn.textContent = "▶ Run 1-Click Judge Demo";
+      return;
+    }
+    if (btn) btn.textContent = "Running Isolated Judge Demo…";
+    store.enterDemoSandbox();
     store.setPrivateVault({
       privateMemberNames: ["Maya", "Leo"],
-      privateMedicalNote: "Severe tree-nut allergy (browser-local sly_data)",
+      privateMedicalNote: "Severe tree-nut allergy (ephemeral demo — localStorage untouched)",
       allergens: ["peanuts", "tree_nuts", "milk"],
     });
     renderAllergenToggles();
     renderPrivateVaultInputs();
+    const vaultStatus = document.querySelector("#vault-status");
+    if (vaultStatus) {
+      vaultStatus.textContent = "Demo sandbox active (in-memory only — your real browser storage is untouched).";
+    }
     await App.page.lookupFoodProduct("3017620422003");
     await App.page.savePantryItem({ query: "3017620422003", action: "add" });
     await App.page.sealSafetyDossier({ dossierTitle: "Guided Judge Demo Dossier", expectedVersion: store.version });
     await runAudit();
-    if (btn) btn.textContent = "✓ Guided Demo Complete — Inspect Below";
+    if (btn) btn.textContent = "↺ Exit Demo & Restore My Data";
     document.querySelector("#workbench")?.scrollIntoView({ behavior: "smooth" });
   });
 
