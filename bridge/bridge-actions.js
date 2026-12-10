@@ -24,7 +24,7 @@ class BridgeActions {
         "Read PantryGuard Desk's public capabilities: supported allergen IDs, EFSA/FDA caution additive registry, verified sample barcodes, and partner links. Returns only public reference data.",
       effect: "read",
       availability: "bridge",
-      callerOrigins: BridgeActions.EVERY_SITE,
+      callerOrigins: ["*"],
       inputSchema: {
         type: "object",
         properties: {},
@@ -52,7 +52,7 @@ class BridgeActions {
         "Look up a packaged food product by barcode or name via live Open Food Facts API, cross-check U.S. FDA food recalls, and run deterministic allergen/additive/NOVA screening.",
       effect: "read",
       availability: "bridge",
-      callerOrigins: BridgeActions.EVERY_SITE,
+      callerOrigins: ["*"],
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -99,7 +99,7 @@ class BridgeActions {
         "Deterministically audit an ingredient list for specified allergens and EFSA/FDA caution-list additives.",
       effect: "read",
       availability: "bridge",
-      callerOrigins: BridgeActions.EVERY_SITE,
+      callerOrigins: ["*"],
       inputSchema: {
         type: "object",
         additionalProperties: false,
@@ -133,7 +133,7 @@ class BridgeActions {
         "Search live U.S. FDA openFDA Food Enforcement records by brand, product keyword, or allergen.",
       effect: "read",
       availability: "bridge",
-      callerOrigins: BridgeActions.EVERY_SITE,
+      callerOrigins: ["*"],
       inputSchema: {
         type: "object",
         additionalProperties: false,
