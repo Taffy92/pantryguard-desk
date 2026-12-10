@@ -13,6 +13,25 @@ import { registerActions as registerBridgeActions } from "../bridge/bridge-actio
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 
+test("session chain verifies concurrent seals and rejects gaps, reorder and mixed public keys", async () => {
+  const signer = new DossierSigner();
+  const [first, middle, last] = await Promise.all([
+    signer.seal({ index: 1 }), signer.seal({ index: 2 }), signer.seal({ index: 3 }),
+  ]);
+  const chain = await DossierSigner.verifyChain([first, middle, last]);
+  assert.equal(chain.valid, true);
+  assert.equal(chain.startsAtGenesis, true);
+  assert.equal(chain.identityVerified, false);
+  assert.match(chain.publicKeyFingerprint, /^[0-9a-f]{64}$/);
+  assert.equal((await DossierSigner.verifyChain([middle, last])).startsAtGenesis, false);
+  assert.equal((await DossierSigner.verifyChain([first, last])).valid, false);
+  assert.equal((await DossierSigner.verifyChain([last, first])).valid, false);
+  const other = new DossierSigner();
+  other.chainHead = last.contentHash;
+  const foreign = await other.seal({ index: 4 });
+  assert.match((await DossierSigner.verifyChain([first, middle, last, foreign])).reason, /public key/);
+});
+
 test("deterministic allergen, trace, and caution additive screening", () => {
   const res = auditFoodSafety({
     ingredientsText:

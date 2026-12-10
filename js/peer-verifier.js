@@ -1,5 +1,5 @@
 /**
- * Live SHA-256 Peer Integrity Verifier for AdditiveAtlas.
+ * Checks the published AdditiveAtlas catalog against its digest from the same origin.
  * Fetches AdditiveAtlas's public catalog.json and catalog.sha256.json over HTTPS CORS,
  * recomputes SHA-256 locally with Web Crypto, and fails closed on any 1-byte mismatch.
  */
@@ -29,13 +29,15 @@ export async function verifyAdditiveAtlasPeer(fetchFn = globalThis.fetch) {
       return {
         ok: false,
         verified: false,
-        reason: `Fail-closed: SHA-256 pin mismatch (expected ${pin.sha256}, computed ${computedSha256})`,
+        reason: `Fail-closed: catalog/digest mismatch (expected ${pin.sha256}, computed ${computedSha256})`,
       };
     }
     const catalog = JSON.parse(rawCatalog);
     return {
       ok: true,
       verified: true,
+      verificationScope: "SAME_ORIGIN_DIGEST",
+      snapshotDate: catalog.updated,
       peerName: "AdditiveAtlas",
       peerUrl: ADDITIVE_ATLAS_BASE,
       sha256: computedSha256,

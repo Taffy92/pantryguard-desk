@@ -117,9 +117,9 @@ export async function runMvp03SelfAudit(baseUrl = new URL("../", import.meta.url
   const atlas = await verifyAdditiveAtlasPeer();
   push(
     "PEER-10",
-    "Live Peer #1 (AdditiveAtlas) SHA-256 catalog pin verified",
+    "Live Peer #1 (AdditiveAtlas) catalog matches its SHA-256 digest",
     atlas.ok && atlas.verified,
-    atlas.ok ? `verified ${atlas.additiveCount} additives (${atlas.sha256.slice(0, 14)}…)` : atlas.reason
+    atlas.ok ? `snapshot ${atlas.snapshotDate}, ${atlas.additiveCount} additives (${atlas.sha256.slice(0, 14)}…)` : atlas.reason
   );
 
   // 11. Live Peer #2: RecallDesk manifest reachable over CORS

@@ -2,6 +2,8 @@
 
 **Privacy-first food allergen, additive, and live U.S. FDA food recall safety desk** built to the **Worldwide Agentic Web MVP Profile 0.3** specification for the [Open Agentic Web Challenge](https://cognizant-agenticweb.devpost.com/).
 
+Browser-generated dossier signatures check content integrity. The app also checks the saved chain segment for the browser signing session and reports whether the beginning is present. These keys are self-generated and provide no external CA identity attestation.
+
 - **Live Open Agentic Website:** `https://taffy92.github.io/pantryguard-desk/`
 - **Published Network URL:** `https://taffy92.github.io/pantryguard-desk/pantryguard_desk`
 - **Action Bridge:** `https://taffy92.github.io/pantryguard-desk/bridge/action-bridge.html` (4 public read-only actions, `callerOrigins: ["*"]`)
@@ -20,12 +22,12 @@
    - Before any cross-origin peer Consent Card opens, `scanOutboundForPii()` actively blocks emails, phone numbers, government ID patterns, and saved household member names from leaving the tab.
 4. **Web Crypto ECDSA P-256 + SHA-256 Hash-Chained Safety Dossiers**
    - Sealing a pantry watchlist (`website_seal_safety_dossier`, `effect: "irreversible"`) requires optimistic `expectedVersion` validation and an explicit human confirmation dialog, producing a verifiable cryptographic JSON receipt with **1-byte tamper detection**.
-5. **Three-Site Federated Interoperability & SHA-256 Peer Pinning**
-   - **Calls live peer [AdditiveAtlas](https://taffy92.github.io/additive-atlas/):** Independent SHA-256 pinned food additive regulatory oracle comparing EU/EFSA, U.S./FDA, California AB 418/Prop 65, and WHO/JECFA across 28 additives — verified live in-browser via `catalog.sha256.json` (fail-closed on 1-byte tampering).
+5. **Three-Site Federated Interoperability & Catalog Digest Consistency**
+   - **Calls live peer [AdditiveAtlas](https://taffy92.github.io/additive-atlas/):** AdditiveAtlas compares EU/EFSA, U.S./FDA, California AB 418/Prop 65, and WHO/JECFA across 28 additives. PantryGuard checks the catalog against a digest published by the same origin and displays the snapshot date, hash and regulatory citations. The digest check does not independently authenticate the publisher.
    - **Calls live peer [RecallDesk](https://webinstudio-plugins.github.io/recalldesk/):** Delegates non-food federal recalls (drugs, devices, consumer products, vehicles) after a visitor Consent Card.
    - **Callable by any peer:** Shares 4 public read-only actions (`get_desk_state`, `lookup_food_product`, `audit_ingredients`, `check_fda_food_recalls`) with `callerOrigins: ["*"]` via `bridge/bridge-actions.js`.
 6. **12-Check Live MVP Profile 0.3 Self-Auditor, Interactive SVG Risk Chart & 1-Click Guided Judge Demo**
-   - Click **▶ Run 1-Click Judge Demo** or **Run Live 12-Check Audit** with zero API key to verify all protocol artifacts, CORS feeds, PII egress firewall, ECDSA P-256 1-byte tamper detection, and live AdditiveAtlas SHA-256 pinning directly in the browser.
+   - Click **▶ Run 1-Click Judge Demo** or **Run Live 12-Check Audit** with zero API key to verify all protocol artifacts, CORS feeds, PII egress firewall, ECDSA P-256 1-byte tamper detection, and AdditiveAtlas catalog/digest consistency directly in the browser.
 7. **1-Line Embeddable `<pantryguard-badge>` Web Component**
    ```html
    <script type="module" src="https://taffy92.github.io/pantryguard-desk/pantryguard-badge.js"></script>

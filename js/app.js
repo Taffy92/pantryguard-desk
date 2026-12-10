@@ -45,6 +45,15 @@ function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
+function describeDossierVerification(result) {
+  if (!result.valid) return `Content check failed: ${result.reason}`;
+  const chain = result.chain;
+  const location = chain?.valid
+    ? `Session chain continuous (${chain.recordCount} saved records; ${chain.startsAtGenesis ? "starts at genesis" : "earlier history unavailable"}).`
+    : `Session chain check failed: ${chain?.reason || "no saved records"}.`;
+  return `Content intact with embedded key. ${location} External CA identity unverified. Key fingerprint ${result.publicKeyFingerprint}.`;
+}
+
 function verdictBadgeClass(verdict) {
   switch (verdict) {
     case "ACTIVE_FDA_RECALL":
@@ -96,8 +105,8 @@ class PantryPageController {
     return this.store.sealSafetyDossier(args);
   }
 
-  async verifyDossier(dossier) {
-    return this.store.verifyDossier(dossier);
+  async verifyDossier(dossier, options) {
+    return this.store.verifyDossier(dossier, options);
   }
 }
 
@@ -260,7 +269,8 @@ function renderAuditResult(entry) {
       atlasBox.innerHTML = `
         <div class="atlas-enrich-box">
           <strong>Live Cross-Site Regulatory Enrichment from <a href="https://taffy92.github.io/additive-atlas/" target="_blank" rel="noopener">AdditiveAtlas ↗</a></strong>
-          <span class="pill-small">SHA-256 Pin Verified ✓ (${esc(atlas.sha256.slice(0, 12))}…)</span>
+          <span class="pill-small">Catalog matches published SHA-256 digest · Snapshot ${esc(atlas.snapshotDate)}</span>
+          <p class="muted">SHA-256 <code>${esc(atlas.sha256)}</code>. Catalog and digest come from the same published origin. Regulatory citations follow.</p>
           <ul class="finding-list warn" style="margin-top:6px;">
             ${matches
               .map(
@@ -349,7 +359,7 @@ function renderDossiers() {
         </div>
         <p class="meta-line">Sealed: ${esc(d.sealedAt)} · Items: ${d.payload.items.length} · SHA-256: <code>${esc(d.contentHash.slice(0, 20))}…</code></p>
         <div class="dossier-actions">
-          <button type="button" class="btn-secondary btn-verify-dossier" data-idx="${idx}">Verify Signature</button>
+          <button type="button" class="btn-secondary btn-verify-dossier" data-idx="${idx}">Verify Content &amp; Session</button>
           <button type="button" class="btn-ghost btn-tamper-test" data-idx="${idx}">Simulate 1-Byte Tamper</button>
           <button type="button" class="btn-ghost btn-download-dossier" data-idx="${idx}">Export JSON</button>
         </div>
@@ -541,12 +551,10 @@ function wireEvents() {
       const idx = Number(verifyBtn.dataset.idx);
       const dossier = store.dossiers[idx];
       const out = document.querySelector(`#verify-status-${idx}`);
-      const res = await App.page.verifyDossier(dossier);
+      const res = await App.page.verifyDossier(dossier, { includeSession: true });
       if (out) {
-        out.className = `dossier-verify-status ${res.valid ? "verify-ok" : "verify-fail"}`;
-        out.textContent = res.valid
-          ? `✓ Verified intact (${res.algorithm}, SHA-256 ${res.contentHash.slice(0, 16)}…)`
-          : `✗ Failed: ${res.reason}`;
+        out.className = `dossier-verify-status ${res.valid && res.chain?.valid ? "verify-ok" : "verify-fail"}`;
+        out.textContent = describeDossierVerification(res);
       }
     } else if (tamperBtn) {
       const idx = Number(tamperBtn.dataset.idx);

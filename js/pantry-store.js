@@ -54,9 +54,11 @@ export class PantryStore {
         version: this.version,
         pantryItems: structuredClone(this.pantryItems),
         dossiers: structuredClone(this.dossiers),
+        signer: this.signer,
         lastAudit: structuredClone(this.lastAudit),
         lastRecalls: structuredClone(this.lastRecalls),
       };
+      this.signer = new DossierSigner();
       this.demoSandboxActive = true;
     }
   }
@@ -68,6 +70,7 @@ export class PantryStore {
       this.version = this._preDemoSnapshot.version;
       this.pantryItems = this._preDemoSnapshot.pantryItems;
       this.dossiers = this._preDemoSnapshot.dossiers;
+      this.signer = this._preDemoSnapshot.signer;
       this.lastAudit = this._preDemoSnapshot.lastAudit;
       this.lastRecalls = this._preDemoSnapshot.lastRecalls;
       this._preDemoSnapshot = null;
@@ -380,7 +383,9 @@ export class PantryStore {
       })),
       disclaimer: "Cryptographically sealed snapshot of public Open Food Facts & openFDA records. Private household names/notes excluded.",
     };
-    const sealed = await this.signer.seal(payload);
+    const signer = this.signer;
+    const sealed = await signer.seal(payload);
+    if (signer !== this.signer) return { ok: false, reason: 'The active signing session changed.' };
     this.dossiers.unshift(sealed);
     this.version += 1;
     this._emit();
@@ -396,7 +401,12 @@ export class PantryStore {
     };
   }
 
-  async verifyDossier(dossier) {
-    return DossierSigner.verify(dossier);
+  async verifyDossier(dossier, { includeSession = false } = {}) {
+    const check = await DossierSigner.verify(dossier);
+    if (!check.valid || !includeSession) return check;
+    const { kty, crv, x, y } = dossier.publicKeyJwk;
+    const sameSession = this.dossiers.filter(({ publicKeyJwk: key }) =>
+      key?.kty === kty && key.crv === crv && key.x === x && key.y === y);
+    return { ...check, chain: await DossierSigner.verifyChain(sameSession.reverse()) };
   }
 }

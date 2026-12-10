@@ -53,6 +53,7 @@ export class DossierSigner {
     this.keyPair = null;
     this.publicJwk = null;
     this.chainHead = "0".repeat(64);
+    this.sealQueue = Promise.resolve();
   }
 
   async ensureKeys() {
@@ -71,7 +72,14 @@ export class DossierSigner {
   /**
    * Sign and hash-chain a PantryGuard safety dossier payload.
    */
-  async seal(payload) {
+  seal(payload) {
+    const snapshot = structuredClone(payload);
+    const current = this.sealQueue.then(() => this.sealNext(snapshot));
+    this.sealQueue = current.catch(() => {});
+    return current;
+  }
+
+  async sealNext(payload) {
     await this.ensureKeys();
     const sealedAt = new Date().toISOString();
     const record = {
@@ -99,13 +107,17 @@ export class DossierSigner {
 
   /**
    * Independently verify a sealed dossier's SHA-256 content hash and ECDSA P-256 signature.
-   * Detects even a 1-byte modification to any field.
+   * Verifies the signed record with its embedded key. Identity needs a separate trust source.
    */
   static async verify(dossier) {
     if (!dossier || typeof dossier !== "object" || !dossier.publicKeyJwk || !dossier.signature) {
       return { valid: false, reason: "Missing cryptographic signature or public key." };
     }
     try {
+      if (dossier.schema !== "pantryguard-dossier/v1" || dossier.algorithm !== "ECDSA-P256-SHA256" ||
+          !/^[0-9a-f]{64}$/.test(dossier.previousHash ?? "")) {
+        return { valid: false, reason: "Unknown dossier schema, signature algorithm, or previous hash." };
+      }
       const record = {
         schema: dossier.schema,
         sealedAt: dossier.sealedAt,
@@ -138,8 +150,12 @@ export class DossierSigner {
       if (!sigOk) {
         return { valid: false, reason: "ECDSA P-256 signature verification failed." };
       }
+      const { kty, crv, x, y } = dossier.publicKeyJwk;
+      const publicKeyFingerprint = await sha256Hex(canonicalJson({ kty, crv, x, y }));
       return {
         valid: true,
+        publicKeyFingerprint,
+        identityVerified: false,
         contentHash: recomputedHash,
         algorithm: dossier.algorithm,
         sealedAt: dossier.sealedAt,
@@ -147,5 +163,32 @@ export class DossierSigner {
     } catch (err) {
       return { valid: false, reason: `Verification error: ${err?.message || "invalid dossier"}` };
     }
+  }
+
+  // The supplied records must be in issuance order (oldest first).
+  static async verifyChain(dossiers) {
+    if (!Array.isArray(dossiers) || !dossiers.length) return { valid: false, reason: "No dossiers supplied." };
+    let previous = null;
+    let fingerprint = null;
+    for (const [index, dossier] of dossiers.entries()) {
+      const check = await this.verify(dossier);
+      if (!check.valid) return { valid: false, reason: `Record ${index + 1}: ${check.reason}` };
+      if (previous !== null && dossier.previousHash !== previous) {
+        return { valid: false, reason: `Record ${index + 1} does not link to its predecessor.` };
+      }
+      if (fingerprint !== null && fingerprint !== check.publicKeyFingerprint) {
+        return { valid: false, reason: `Record ${index + 1} has a different public key.` };
+      }
+      previous = check.contentHash;
+      fingerprint = check.publicKeyFingerprint;
+    }
+    return {
+      valid: true,
+      startsAtGenesis: dossiers[0].previousHash === "0".repeat(64),
+      recordCount: dossiers.length,
+      latestHash: previous,
+      publicKeyFingerprint: fingerprint,
+      identityVerified: false,
+    };
   }
 }
