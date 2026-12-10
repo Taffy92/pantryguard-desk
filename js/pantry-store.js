@@ -8,7 +8,7 @@
  * - Sealed ECDSA P-256 + SHA-256 safety dossiers.
  */
 import { SafetyData } from "./safety-data.js";
-import { auditFoodSafety, lookupFoodProduct, checkFdaFoodRecalls } from "./audit-engine.js";
+import { auditFoodSafety, lookupFoodProduct, checkFdaFoodRecalls, checkProductRecalls, normalizeAllergenIds } from "./audit-engine.js";
 import { DossierSigner } from "./crypto-receipt.js";
 
 const STORAGE_KEY = "pantryguard_desk_state_v1";
@@ -117,12 +117,19 @@ export class PantryStore {
       const parsed = JSON.parse(raw);
       if (parsed?.privateVault) {
         this.privateVault = { ...this.privateVault, ...parsed.privateVault };
+        this.privateVault.allergens = normalizeAllergenIds(this.privateVault.allergens);
       }
       if (Number.isInteger(parsed?.version) && parsed.version >= 1) {
         this.version = parsed.version;
       }
       if (Array.isArray(parsed?.pantryItems)) {
-        this.pantryItems = parsed.pantryItems;
+        this.pantryItems = parsed.pantryItems.map((item) => ({
+          ...item,
+          audit: auditFoodSafety({
+            product: item.product, userAllergens: this.privateVault.allergens,
+            recallCheck: item.recallCheck, recalls: item.recalls,
+          }),
+        }));
       }
       if (Array.isArray(parsed?.dossiers)) {
         this.dossiers = parsed.dossiers;
@@ -143,14 +150,14 @@ export class PantryStore {
       this.privateVault.privateMedicalNote = privateMedicalNote.trim();
     }
     if (Array.isArray(allergens)) {
-      const validIds = new Set(SafetyData.ALLERGENS.map((a) => a.id));
-      this.privateVault.allergens = allergens.filter((id) => validIds.has(id));
+      this.privateVault.allergens = normalizeAllergenIds(allergens);
       // Re-audit saved items against updated allergen profile
       this.pantryItems = this.pantryItems.map((item) => ({
         ...item,
         audit: auditFoodSafety({
           product: item.product,
           userAllergens: this.privateVault.allergens,
+          recallCheck: item.recallCheck,
           recalls: item.recalls || [],
         }),
       }));
@@ -203,25 +210,23 @@ export class PantryStore {
     if (!lookup.ok) {
       return lookup;
     }
-    let recallResult = { ok: true, recalls: [], totalMatches: 0 };
-    if (includeRecalls && lookup.product.brands && lookup.product.brands !== "Unknown Brand") {
-      const primaryBrand = lookup.product.brands.split(",")[0].trim();
-      recallResult = await checkFdaFoodRecalls(primaryBrand, { limit: 3, fetchFn: this.fetchFn });
-    }
+    const recallCheck = await checkProductRecalls(lookup.product, { includeRecalls, fetchFn: this.fetchFn });
     const allergensToUse = Array.isArray(overrideAllergens) ? overrideAllergens : this.privateVault.allergens;
     const audit = auditFoodSafety({
       product: lookup.product,
       userAllergens: allergensToUse,
-      recalls: recallResult.ok ? recallResult.recalls : [],
+      recallCheck,
     });
-    this.lastAudit = { product: lookup.product, audit, recalls: recallResult.ok ? recallResult.recalls : [] };
+    this.lastAudit = { product: lookup.product, audit, recalls: recallCheck.recalls };
     this._emit();
     return {
       ok: true,
       matchType: lookup.matchType,
       product: lookup.product,
       audit,
-      recalls: recallResult.ok ? recallResult.recalls : [],
+      recalls: recallCheck.recalls,
+      recallCheckStatus: recallCheck.recallCheckStatus,
+      recallCheck,
       alternatives: lookup.alternatives || [],
     };
   }
@@ -254,10 +259,8 @@ export class PantryStore {
 
   async searchFdaRecalls(query, limit = 5) {
     const res = await checkFdaFoodRecalls(query, { limit, fetchFn: this.fetchFn });
-    if (res.ok) {
-      this.lastRecalls = res;
-      this._emit();
-    }
+    this.lastRecalls = res;
+    this._emit();
     return res;
   }
 
@@ -295,6 +298,7 @@ export class PantryStore {
       product: res.product,
       audit: res.audit,
       recalls: res.recalls || [],
+      recallCheck: res.recallCheck,
     };
     if (existingIdx >= 0) {
       this.pantryItems[existingIdx] = entry;
@@ -370,6 +374,8 @@ export class PantryStore {
         additiveFlags: i.audit.additiveFlags.map((a) => ({ code: a.code, name: a.name, severity: a.severity })),
         novaGroup: i.audit.novaGroup,
         activeRecallCount: i.audit.activeRecallCount,
+        recallCheck: i.audit.recallCheck || { recallCheckStatus: 'SKIPPED', queriedTerm: null, checkedAt: null, scope: null, errorReason: null },
+        recallConfidence: i.audit.recallConfidence ?? null,
         sourceUrl: i.product.source_url,
       })),
       disclaimer: "Cryptographically sealed snapshot of public Open Food Facts & openFDA records. Private household names/notes excluded.",

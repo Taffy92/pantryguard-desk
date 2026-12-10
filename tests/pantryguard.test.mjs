@@ -224,6 +224,7 @@ test("openFDA recall query strictly sanitizes Lucene syntax characters and rejec
   const res = await checkFdaFoodRecalls('Ferrero) OR (status:Ongoing* [2020 TO 2026])', { fetchFn: mockFetch });
   assert.equal(res.ok, true);
   const decoded = decodeURIComponent(capturedUrl);
+  assert.ok(decoded.includes(' OR recalling_firm:'));
   assert.equal(decoded.includes("status:Ongoing"), false);
   assert.equal(decoded.includes("*"), false);
   assert.equal(decoded.includes("["), false);
@@ -235,4 +236,52 @@ test("openFDA recall query strictly sanitizes Lucene syntax characters and rejec
 test("embeddable pantryguard-badge.js does not interpolate untrusted product data into innerHTML", () => {
   const src = fs.readFileSync(path.join(ROOT, "pantryguard-badge.js"), "utf8");
   assert.equal(src.includes("pill.innerHTML"), false);
+});
+
+test("fourteen allergen groups detect the missing categories and expand legacy shellfish", () => {
+  for (const [ingredientsText, id] of [["mustard, rice", "mustard"], ["celery, rice", "celery"], ["lupin", "lupin"], ["molluscs", "molluscs"]]) {
+    assert.equal(auditFoodSafety({ ingredientsText, userAllergens: [id] }).directAllergenHits[0].id, id);
+  }
+  const legacy = auditFoodSafety({ ingredientsText: "shrimp, oyster", userAllergens: ["shellfish"] });
+  assert.deepEqual(legacy.checkedAllergens, ["crustaceans", "molluscs"]);
+  assert.deepEqual(legacy.directAllergenHits.map(hit => hit.id), ["crustaceans", "molluscs"]);
+  assert.equal(auditFoodSafety({ ingredientsText: "mustard-free, celery-free, lupin-free, mollusc-free", userAllergens: ["mustard", "celery", "lupin", "molluscs"] }).verdict, "NO_MATCH_FOUND");
+  assert.equal(auditFoodSafety({ userAllergens: ["milk"] }).verdict, "INSUFFICIENT_DATA");
+});
+
+test("recall outages reach the product audit and its sealed snapshot", async () => {
+  const product = { code: "12345678", product_name: "Plain Rice", brands: "Acme", ingredients_text: "rice" };
+  for (const outage of [async () => new Response(null, { status: 503 }), async () => { throw new Error("offline"); }]) {
+    const store = new PantryStore({ fetchFn: async url => url.includes("openfoodfacts")
+      ? Response.json({ status: 1, product }) : outage() });
+    const res = await store.lookupAndAudit(product.code);
+    assert.equal(res.recallCheckStatus, "UNAVAILABLE_ERROR");
+    assert.equal(res.audit.recallCheck.scope, "BRAND");
+    assert.ok(res.audit.recallCheck.errorReason);
+    const saved = await store.savePantryItem({ query: product.code, action: "add" });
+    assert.equal(saved.ok, true);
+    const sealed = await store.sealSafetyDossier({ dossierTitle: "Rice", expectedVersion: store.version });
+    assert.equal(sealed.ok, true);
+    assert.equal(store.dossiers[0].payload.items[0].recallCheck.recallCheckStatus, "UNAVAILABLE_ERROR");
+  }
+});
+
+test("ongoing same-brand recalls are advisories until product evidence matches", () => {
+  const product = { barcode: "12345678", product_name: "Plain Rice", brands: "Acme", ingredients_text: "rice" };
+  const recall = (description) => ({ status: "Ongoing", recall_number: "F-DEMO", recalling_firm: "Acme", product_description: description });
+  const audit = (description) => auditFoodSafety({
+    product, recallCheck: { recallCheckStatus: "CHECKED_MATCH", scope: "BRAND", recalls: [recall(description)] },
+  });
+  assert.equal(audit("Acme Fruit Snack").recallConfidence, "BRAND_RECALL_ADVISORY");
+  assert.equal(audit("Acme Fruit Snack").verdict, "NO_MATCH_FOUND");
+  assert.equal(audit("Acme Plain Rice, 2 kg").recallConfidence, "PRODUCT_RECALL_MATCH");
+  assert.equal(audit("Lot 7, UPC 12345678").verdict, "ACTIVE_FDA_RECALL");
+});
+
+test("E-number variants match only the declared additive", () => {
+  for (const text of ["E171", "E 171", "E-171"]) {
+    assert.equal(auditFoodSafety({ ingredientsText: text }).additiveFlags[0].code, "E171");
+  }
+  assert.equal(auditFoodSafety({ ingredientsText: "E 250" }).additiveFlags[0].code, "E250");
+  assert.deepEqual(auditFoodSafety({ ingredientsText: "caramel color (E150a)" }).additiveFlags, []);
 });

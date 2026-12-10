@@ -14,7 +14,7 @@
    - Optionally connects to **Mozilla Otari**, **OpenRouter**, or any CORS-enabled OpenAI-compatible LLM provider (visitor BYOK) to run the 2-agent Neuro SAN network (`pantryguard_assistant` + `food_safety_specialist`).
 2. **Deterministic Code Decides; AI Only Explains**
    - Allergen detection (FDA Big 9 + EU 14), trace warnings, EFSA/FDA caution additive flags (E171, Red 40, Red 3, Potassium Bromate, Sodium Nitrite, Aspartame, BHA/BHT, etc.), NOVA 1–4 ultra-processing, and FDA Class I/II/III recalls are computed by deterministic JS (`js/audit-engine.js`) — never fabricated by an LLM.
-   - Conservative verdicts (`ACTIVE_FDA_RECALL` → `ALLERGEN_DETECTED` → `ALLERGEN_TRACE_WARNING` → `CAUTION_ADDITIVES_OR_NOVA` → `NO_MATCH_FOUND`) never claim a food is "100% safe".
+   - Conservative verdicts (`ACTIVE_FDA_RECALL` → `ALLERGEN_DETECTED` → `ALLERGEN_TRACE_WARNING` → `CAUTION_ADDITIVES_OR_NOVA` → `INSUFFICIENT_DATA` / `NO_MATCH_FOUND`) never claim a food is "100% safe".
 3. **Browser-Local `sly_data` Vault + Active Egress PII Firewall**
    - Household member names and private medical notes stay strictly inside browser-local `sly_data` and are omitted from all tool outputs.
    - Before any cross-origin peer Consent Card opens, `scanOutboundForPii()` actively blocks emails, phone numbers, government ID patterns, and saved household member names from leaving the tab.

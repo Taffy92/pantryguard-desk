@@ -18,10 +18,10 @@ async function getVerifiedAtlas() {
 
 function renderRiskSvg(audit) {
   const rows = [
-    { label: "Allergens", score: Math.min(100, audit.directAllergenHits.length * 45 + audit.traceAllergenHits.length * 20), color: audit.directAllergenHits.length ? "#dc2626" : audit.traceAllergenHits.length ? "#d97706" : "#10b981" },
+    { label: "Allergens", score: audit.hasAllergenEvidence ? Math.min(100, audit.directAllergenHits.length * 45 + audit.traceAllergenHits.length * 20) : null, color: audit.directAllergenHits.length ? "#dc2626" : audit.traceAllergenHits.length ? "#d97706" : "#10b981" },
     { label: "Additives", score: Math.min(100, audit.additiveFlags.length * 35), color: audit.additiveFlags.some((a) => a.severity === "high") ? "#dc2626" : audit.additiveFlags.length ? "#d97706" : "#10b981" },
     { label: "NOVA Level", score: audit.novaGroup ? audit.novaGroup * 25 : 10, color: audit.novaGroup === 4 ? "#d97706" : "#10b981" },
-    { label: "FDA Recalls", score: Math.min(100, audit.activeRecallCount * 100 + audit.totalRecallCount * 15), color: audit.activeRecallCount ? "#dc2626" : "#10b981" },
+    { label: "FDA Recalls", score: ["CHECKED_MATCH", "CHECKED_NONE"].includes(audit.recallCheckStatus) ? Math.min(100, audit.activeRecallCount * 100 + audit.totalRecallCount * 15) : null, color: audit.activeRecallCount ? "#dc2626" : "#10b981" },
   ];
   const bars = rows
     .map((r, i) => {
@@ -31,7 +31,7 @@ function renderRiskSvg(audit) {
         <text x="0" y="${y + 12}" font-size="11" font-weight="600" fill="#334155">${r.label}</text>
         <rect x="88" y="${y}" width="260" height="14" rx="7" fill="#e2e8f0" />
         <rect x="88" y="${y}" width="${w}" height="14" rx="7" fill="${r.color}" />
-        <text x="356" y="${y + 11}" font-size="11" font-weight="700" fill="#0f172a">${r.score}/100</text>`;
+        <text x="356" y="${y + 11}" font-size="11" font-weight="700" fill="#0f172a">${r.score === null ? 'N/A' : `${r.score}/100`}</text>`;
     })
     .join("");
   return `<div class="risk-svg-wrap"><svg viewBox="0 0 415 112" width="100%" height="112" role="img" aria-label="Deterministic 4-axis food risk breakdown">${bars}</svg></div>`;
@@ -51,6 +51,7 @@ function verdictBadgeClass(verdict) {
     case "ALLERGEN_DETECTED":
       return "badge-danger";
     case "ALLERGEN_TRACE_WARNING":
+    case "INSUFFICIENT_DATA":
     case "CAUTION_ADDITIVES_OR_NOVA":
       return "badge-warn";
     default:
@@ -171,7 +172,7 @@ function renderAuditResult(entry) {
     ? `<ul class="finding-list danger">${audit.directAllergenHits
         .map((h) => `<li><strong>${esc(h.label)}</strong> — ${esc(h.evidence)}</li>`)
         .join("")}</ul>`
-    : `<p class="muted">No direct household allergen matches found in declared tags or ingredient text.</p>`;
+    : `<p class="muted">${audit.hasAllergenEvidence ? "No direct household allergen matches found in declared tags or ingredient text." : "Ingredients and allergen label evidence are unavailable."}</p>`;
 
   const traceHtml = audit.traceAllergenHits.length
     ? `<ul class="finding-list warn">${audit.traceAllergenHits
@@ -188,6 +189,12 @@ function renderAuditResult(entry) {
         .join("")}</ul>`
     : `<p class="muted">No EFSA/FDA caution-list additives detected.</p>`;
 
+  const recallNotice = audit.recallCheckStatus === "UNAVAILABLE_ERROR"
+    ? "FDA recall check incomplete — the upstream service is unavailable."
+    : audit.recallCheckStatus === "SKIPPED" ? "FDA recall check was not run for this input."
+    : audit.recallConfidence === "BRAND_RECALL_ADVISORY" ? "Same-brand recall advisory — verify the product and lot before drawing a conclusion."
+    : audit.recallCheckStatus === "CHECKED_NONE" ? "No FDA records returned for this query. Check the physical lot where relevant."
+    : "";
   const recallHtml = recalls.length
     ? `<div class="recall-mini"><strong>Related FDA Enforcement Records (${recalls.length}):</strong><ul>${recalls
         .map(
@@ -195,7 +202,7 @@ function renderAuditResult(entry) {
             `<li><span class="pill-small">${esc(r.classification)} · ${esc(r.status)}</span> <strong>${esc(r.recall_number)}</strong> (${esc(r.recalling_firm)}): ${esc(r.reason_for_recall)}</li>`
         )
         .join("")}</ul></div>`
-    : `<p class="muted">No matching FDA food enforcement records found for this brand.</p>`;
+    : "";
 
   box.innerHTML = `
     <div class="result-header">
@@ -230,6 +237,7 @@ function renderAuditResult(entry) {
     </div>
     <div class="result-block">
       <h4>FDA Food Recall Cross-Check</h4>
+      ${recallNotice ? `<p class="muted">${esc(recallNotice)}</p>` : ""}
       ${recallHtml}
     </div>
     ${
@@ -270,7 +278,7 @@ function renderRecallResults(data) {
   const box = document.querySelector("#recall-results");
   if (!box || !data) return;
   if (!data.recalls || data.recalls.length === 0) {
-    box.innerHTML = `<p class="muted">${esc(data.note || "No matching FDA food enforcement records found.")}</p>`;
+    box.innerHTML = `<p class="muted">${esc(data.reason || data.note || "No matching FDA food enforcement records found.")}</p>`;
     return;
   }
   box.innerHTML = `

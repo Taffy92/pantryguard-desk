@@ -4,7 +4,7 @@
 import { App } from "./js/app.js";
 import { SafetyData } from "./js/safety-data.js";
 
-const ALLERGEN_IDS = SafetyData.ALLERGENS.map((a) => a.id);
+import { ALLERGEN_INPUT_IDS as ALLERGEN_IDS } from "./js/audit-engine.js";
 
 class SiteActions {
   static registerActions(actions) {

@@ -33,7 +33,7 @@ export const SafetyData = {
     {
       id: "gluten",
       label: "Gluten / Wheat",
-      tags: ["en:gluten"],
+      tags: ["en:gluten", "en:wheat", "en:barley", "en:rye", "en:oats"],
       keywords: [
         "wheat", "gluten", "barley", "rye", "spelt", "semolina",
         "farro", "kamut", "triticale", "malt extract", "durum",
@@ -52,10 +52,34 @@ export const SafetyData = {
       keywords: ["egg", "eggs", "albumin", "albumen", "lysozyme", "mayonnaise", "meringue", "ovalbumin"],
     },
     {
-      id: "shellfish",
-      label: "Shellfish / Crustaceans",
-      tags: ["en:crustaceans", "en:molluscs"],
-      keywords: ["shrimp", "prawn", "crab", "lobster", "crayfish", "krill", "clam", "mussel", "oyster", "scallop", "squid", "shellfish"],
+      id: "crustaceans",
+      label: "Crustaceans",
+      tags: ["en:crustaceans", "en:shellfish"],
+      keywords: ["crustacean", "crustaceans", "shrimp", "shrimps", "prawn", "prawns", "crab", "crabs", "lobster", "lobsters", "crayfish", "krill", "shellfish"],
+    },
+    {
+      id: "molluscs",
+      label: "Molluscs",
+      tags: ["en:molluscs", "en:shellfish"],
+      keywords: ["mollusc", "molluscs", "mollusk", "mollusks", "clam", "clams", "mussel", "mussels", "oyster", "oysters", "scallop", "scallops", "squid", "octopus", "shellfish"],
+    },
+    {
+      id: "mustard",
+      label: "Mustard",
+      tags: ["en:mustard"],
+      keywords: ["mustard"],
+    },
+    {
+      id: "celery",
+      label: "Celery",
+      tags: ["en:celery"],
+      keywords: ["celery", "celeriac"],
+    },
+    {
+      id: "lupin",
+      label: "Lupin",
+      tags: ["en:lupin", "en:lupins"],
+      keywords: ["lupin", "lupins", "lupine", "lupines"],
     },
     {
       id: "fish",
@@ -154,7 +178,7 @@ export const SafetyData = {
       code: "e150d",
       name: "Sulfite Ammonia Caramel (E150d)",
       severity: "low",
-      aliases: ["e150d", "caramel color", "caramel colour", "sulfite ammonia caramel"],
+      aliases: ["e150d", "sulfite ammonia caramel"],
       note: "Class IV caramel color may contain trace 4-MEI; California Prop 65 threshold applies above 29 mcg/day.",
       source: "EFSA 2011 / OEHHA Prop 65",
     },

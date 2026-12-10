@@ -10,6 +10,37 @@ import { SafetyData } from "./safety-data.js";
 const OFF_PRODUCT_URL = "https://world.openfoodfacts.org/api/v2/product/";
 const OFF_SEARCH_URL = "https://world.openfoodfacts.org/cgi/search.pl";
 const FDA_FOOD_RECALL_URL = "https://api.fda.gov/food/enforcement.json";
+const VALID_ALLERGENS = new Set(SafetyData.ALLERGENS.map(({ id }) => id));
+export const ALLERGEN_INPUT_IDS = [...VALID_ALLERGENS, "shellfish"];
+
+export function normalizeAllergenIds(ids) {
+  if (!Array.isArray(ids)) return [];
+  const normalized = ids.map(id => String(id).toLowerCase().trim())
+    .flatMap(id => id === "shellfish" ? ["crustaceans", "molluscs"] : [id]);
+  return [...new Set(normalized.filter(id => VALID_ALLERGENS.has(id)))];
+}
+
+function skippedRecall() {
+  return { ok: true, recallCheckStatus: "SKIPPED", queriedTerm: null, checkedAt: null, scope: null, errorReason: null, recalls: [], totalMatches: 0 };
+}
+
+export function checkProductRecalls(product, { fetchFn = globalThis.fetch, includeRecalls = true } = {}) {
+  const brand = (product.brands || "").split(",")[0].trim();
+  if (!includeRecalls || !brand || brand === "Unknown Brand") return Promise.resolve(skippedRecall());
+  return checkFdaFoodRecalls(brand, { limit: 10, fetchFn, scope: "BRAND" });
+}
+
+function recallMatchesProduct(recall, product) {
+  const normalize = value => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const name = normalize(product.product_name);
+  const description = ` ${normalize(recall.product_description)} `;
+  const barcode = String(product.barcode || "");
+  const digits = String(recall.product_description || "").match(/\b\d{8,14}\b/g) || [];
+  const brand = normalize((product.brands || "").split(",")[0]);
+  const nameMatch = name && name !== "unnamed product" && description.includes(` ${name} `);
+  return (barcode && digits.includes(barcode)) || Boolean(nameMatch && (name.includes(" ") ||
+    (brand && ` ${normalize(recall.recalling_firm)} `.includes(` ${brand} `))));
+}
 
 const OFF_FIELDS = [
   "code",
@@ -129,48 +160,54 @@ export async function lookupFoodProduct(query, fetchFn = globalThis.fetch) {
 /**
  * Query live U.S. FDA Food Enforcement API for recalls matching a brand, product, or allergen term.
  */
-export async function checkFdaFoodRecalls(query, { limit = 5, fetchFn = globalThis.fetch } = {}) {
+export async function checkFdaFoodRecalls(query, { limit = 10, fetchFn = globalThis.fetch, scope = "KEYWORD" } = {}) {
   const cleaned = String(query || "").trim();
+  const metadata = { queriedTerm: cleaned, checkedAt: new Date().toISOString(), scope, errorReason: null };
+  const failure = (reason) => ({ ok: false, reason, ...metadata, errorReason: reason,
+    recallCheckStatus: "UNAVAILABLE_ERROR", recalls: [], totalMatches: 0 });
   if (!cleaned) {
-    return { ok: false, reason: "Provide a brand, product name, or allergen keyword to search FDA food recalls." };
+    return failure("Provide a brand, product name, or allergen keyword to search FDA food recalls.");
   }
-  const safeLimit = Math.max(1, Math.min(10, Number(limit) || 5));
+  const safeLimit = Math.max(1, Math.min(10, Math.floor(Number(limit)) || 10));
   // Strictly sanitize Lucene query characters so untrusted terms cannot break openFDA's parser.
   const sanitizedTerm = cleaned.replace(/[^A-Za-z0-9\s\-&']/g, " ").replace(/\s+/g, " ").trim();
   if (!sanitizedTerm) {
-    return { ok: false, reason: "Provide a valid alphanumeric brand, product name, or allergen keyword for FDA recall search." };
+    return failure("Provide a valid alphanumeric brand, product name, or allergen keyword for FDA recall search.");
   }
-  const searchExpr = `(product_description:"${sanitizedTerm}"+OR+recalling_firm:"${sanitizedTerm}"+OR+reason_for_recall:"${sanitizedTerm}")`;
+  const searchExpr = `(product_description:"${sanitizedTerm}" OR recalling_firm:"${sanitizedTerm}" OR reason_for_recall:"${sanitizedTerm}")`;
   const url = `${FDA_FOOD_RECALL_URL}?search=${encodeURIComponent(searchExpr)}&sort=report_date:desc&limit=${safeLimit}`;
 
   if (typeof fetchFn !== "function") {
-    return { ok: false, reason: "Network fetch is unavailable in this environment." };
+    return failure("Network fetch is unavailable in this environment.");
   }
 
   try {
-    const res = await fetchFn(url, { headers: { Accept: "application/json" } });
+    const res = await fetchFn(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
     if (res.status === 404) {
       return {
         ok: true,
         query: cleaned,
         totalMatches: 0,
         recalls: [],
+        ...metadata,
+        recallCheckStatus: "CHECKED_NONE",
         source: "U.S. FDA openFDA Food Enforcement API",
         sourceUrl: url,
         note: "No matching FDA food enforcement records found for this query. Absence of a match does not guarantee a product is recall-free.",
       };
     }
     if (!res.ok) {
-      return { ok: false, reason: `openFDA returned HTTP ${res.status}.` };
+      return failure(`openFDA returned HTTP ${res.status}.`);
     }
     const data = await res.json();
-    const rows = Array.isArray(data?.results) ? data.results : [];
+    if (!Array.isArray(data?.results)) return failure("Invalid response from openFDA.");
+    const rows = data.results;
     const recalls = rows.map((r) => ({
       recall_number: r.recall_number || "N/A",
       classification: r.classification || "Unclassified",
       status: r.status || "Unknown",
       recalling_firm: r.recalling_firm || "Unknown firm",
-      product_description: String(r.product_description || "").slice(0, 260),
+      product_description: String(r.product_description || "").slice(0, 3000),
       reason_for_recall: String(r.reason_for_recall || "").slice(0, 260),
       report_date: r.report_date || "",
       distribution_pattern: String(r.distribution_pattern || "").slice(0, 140),
@@ -179,12 +216,14 @@ export async function checkFdaFoodRecalls(query, { limit = 5, fetchFn = globalTh
       ok: true,
       query: cleaned,
       totalMatches: Number(data?.meta?.results?.total) || recalls.length,
+      ...metadata,
+      recallCheckStatus: recalls.length ? "CHECKED_MATCH" : "CHECKED_NONE",
       recalls,
       source: "U.S. FDA openFDA Food Enforcement API",
       sourceUrl: "https://open.fda.gov/apis/food/enforcement/",
     };
   } catch (err) {
-    return { ok: false, reason: `Could not reach openFDA API: ${err?.message || "network error"}` };
+    return failure(`Could not reach openFDA API: ${err?.message || "network error"}`);
   }
 }
 
@@ -202,6 +241,7 @@ export function auditFoodSafety({
   nutriscoreGrade = null,
   userAllergens = [],
   recalls = [],
+  recallCheck = null,
 } = {}) {
   const text = String(ingredientsText || product?.ingredients_text || "").trim();
   const lowerText = text.toLowerCase();
@@ -209,7 +249,7 @@ export function auditFoodSafety({
   // before keyword scanning so allergen-free labels do not trigger false positives.
   // Authoritative Open Food Facts allergens_tags are still respected independently.
   const NEGATED_ALLERGEN_RE =
-    /\b(?:(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|sul[pf]ites?)[\s-]+free|(?:free\s+of|without)\s+(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|sul[pf]ites?)|non[\s-]+dairy)\b/gi;
+    /\b(?:(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|crustaceans?|mollus[ck]s?|celery|mustard|lupines?|lupins?|sul[pf]ites?)[\s-]+free|(?:free\s+of|without)\s+(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|crustaceans?|mollus[ck]s?|celery|mustard|lupines?|lupins?|sul[pf]ites?)|non[\s-]+dairy)\b/gi;
   const scanText = lowerText.replace(NEGATED_ALLERGEN_RE, " ");
   // Non-dairy botanical culinary phrases masked ONLY when scanning the milk/dairy category
   // (e.g. "peanut butter" still triggers peanuts and "almond milk" still triggers tree_nuts).
@@ -221,7 +261,9 @@ export function auditFoodSafety({
   const normAdditivesTags = (additivesTags.length ? additivesTags : product?.additives_tags || []).map((t) => String(t).toLowerCase());
   const resolvedNova = Number(novaGroup || product?.nova_group) || null;
   const resolvedNutri = (nutriscoreGrade || product?.nutriscore_grade || null);
-  const selectedIds = new Set((userAllergens || []).map((a) => String(a).toLowerCase()));
+  const selectedIds = new Set(normalizeAllergenIds(userAllergens));
+  const hasAllergenEvidence = Boolean(text || normAllergensTags.length || normTracesTags.length);
+  const additiveText = lowerText.replace(/\be[ \t-]+(\d{3,4}[a-z]?)\b/g, "e$1");
 
   const directAllergenHits = [];
   const traceAllergenHits = [];
@@ -264,7 +306,7 @@ export function auditFoodSafety({
     const tagHit = normAdditivesTags.some((t) => t === `en:${add.code}` || t.endsWith(`:${add.code}`));
     const textHit = add.aliases.find((alias) => {
       const re = new RegExp(`\\b${alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
-      return re.test(lowerText);
+      return re.test(additiveText);
     });
     if (tagHit || textHit) {
       additiveFlags.push({
@@ -278,7 +320,16 @@ export function auditFoodSafety({
     }
   }
 
-  const activeRecalls = (recalls || []).filter((r) => String(r.status || "").toLowerCase() === "ongoing");
+  const records = recallCheck?.recalls ?? recalls ?? [];
+  const ongoing = records.filter((r) => String(r.status || "").trim().toLowerCase() === "ongoing");
+  const activeRecalls = product ? ongoing.filter((record) => recallMatchesProduct(record, product)) : ongoing;
+  const brand = recallCheck?.queriedTerm || (product?.brands || "").split(",")[0].trim();
+  const hasBrandEvidence = record => [record.recalling_firm, record.product_description].some(
+    value => String(value || "").toLowerCase().includes(brand.toLowerCase())
+  );
+  const brandAdvisories = recallCheck?.scope === "BRAND" && brand
+    ? ongoing.filter((record) => !activeRecalls.includes(record) && hasBrandEvidence(record)) : [];
+  const { recallCheckStatus, queriedTerm, checkedAt, scope, errorReason } = recallCheck || skippedRecall();
 
   // Conservative verdict hierarchy
   let verdict = "NO_MATCH_FOUND";
@@ -292,6 +343,9 @@ export function auditFoodSafety({
   } else if (traceAllergenHits.length > 0) {
     verdict = "ALLERGEN_TRACE_WARNING";
     verdictLabel = "Cross-Contamination / Trace Allergen Warning";
+  } else if (!hasAllergenEvidence) {
+    verdict = "INSUFFICIENT_DATA";
+    verdictLabel = "Cannot Assess Allergens — Ingredient and Label Evidence Missing";
   } else if (additiveFlags.some((a) => a.severity === "high") || additiveFlags.length >= 2 || resolvedNova === 4) {
     verdict = "CAUTION_ADDITIVES_OR_NOVA";
     verdictLabel = "Caution: Flagged Additives or Ultra-Processed (NOVA 4)";
@@ -315,7 +369,12 @@ export function auditFoodSafety({
     novaInfo: resolvedNova ? SafetyData.NOVA_GROUPS[resolvedNova] || null : null,
     nutriscoreGrade: resolvedNutri ? String(resolvedNutri).toUpperCase() : null,
     activeRecallCount: activeRecalls.length,
-    totalRecallCount: (recalls || []).length,
+    totalRecallCount: records.length,
+    recallCheckStatus,
+    recallCheck: { recallCheckStatus, queriedTerm, checkedAt, scope, errorReason },
+    recallConfidence: activeRecalls.length ? "PRODUCT_RECALL_MATCH" : brandAdvisories.length ? "BRAND_RECALL_ADVISORY" : null,
+    brandRecallAdvisories: brandAdvisories.map((record) => record.recall_number),
+    hasAllergenEvidence,
     ingredientsAvailable: Boolean(text),
     disclaimer: "Deterministic screening based on public label & FDA data. Always verify the physical packaging before consumption.",
   };

@@ -3,9 +3,9 @@
 // Runs in a hidden iframe on PantryGuard Desk's origin with ZERO access to any visitor's
 // private household vault, personal names, or saved watchlist.
 import { SafetyData } from "../js/safety-data.js";
-import { lookupFoodProduct, auditFoodSafety, checkFdaFoodRecalls } from "../js/audit-engine.js";
+import { lookupFoodProduct, auditFoodSafety, checkFdaFoodRecalls, checkProductRecalls, ALLERGEN_INPUT_IDS } from "../js/audit-engine.js";
 
-const ALLERGEN_IDS = SafetyData.ALLERGENS.map((a) => a.id);
+const ALLERGEN_IDS = ALLERGEN_INPUT_IDS;
 
 class BridgeActions {
   static EVERY_SITE = ["*"];
@@ -74,19 +74,20 @@ class BridgeActions {
       execute: async (args) => {
         const lookup = await lookupFoodProduct(args.query);
         if (!lookup.ok) return lookup;
-        const primaryBrand = (lookup.product.brands || "").split(",")[0].trim();
-        const recalls = primaryBrand ? await checkFdaFoodRecalls(primaryBrand, { limit: 3 }) : { ok: true, recalls: [] };
+        const recallCheck = await checkProductRecalls(lookup.product);
         const audit = auditFoodSafety({
           product: lookup.product,
           userAllergens: args.allergens || [],
-          recalls: recalls.ok ? recalls.recalls : [],
+          recallCheck,
         });
         return {
           ok: true,
           matchType: lookup.matchType,
           product: lookup.product,
           audit,
-          recalls: recalls.ok ? recalls.recalls : [],
+          recalls: recallCheck.recalls,
+          recallCheckStatus: recallCheck.recallCheckStatus,
+          recallCheck,
         };
       },
     };
