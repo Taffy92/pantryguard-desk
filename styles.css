@@ -592,6 +592,15 @@ textarea:focus {
   border: 1px solid var(--border);
 }
 
+.atlas-enrich-box {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  font-size: 0.88rem;
+}
+
 .audit-check-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));

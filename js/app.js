@@ -6,6 +6,15 @@
 import { SafetyData } from "./safety-data.js";
 import { PantryStore } from "./pantry-store.js";
 import { runMvp03SelfAudit } from "./self-audit.js";
+import { verifyAdditiveAtlasPeer } from "./peer-verifier.js";
+
+let verifiedAtlasCache = null;
+async function getVerifiedAtlas() {
+  if (verifiedAtlasCache) return verifiedAtlasCache;
+  const res = await verifyAdditiveAtlasPeer();
+  if (res.ok && res.verified) verifiedAtlasCache = res;
+  return res;
+}
 
 function renderRiskSvg(audit) {
   const rows = [
@@ -218,10 +227,33 @@ function renderAuditResult(entry) {
         ? `<details class="ingredients-details"><summary>Raw Declared Ingredients</summary><p>${esc(product.ingredients_text)}</p></details>`
         : ""
     }
+    <div id="atlas-enrichment"></div>
     <p class="disclaimer">${esc(audit.disclaimer)} ${
     product.source_url ? `<a href="${esc(product.source_url)}" target="_blank" rel="noopener">Open Food Facts Record ↗</a>` : ""
   }</p>
   `;
+  const atlasBox = document.querySelector("#atlas-enrichment");
+  if (atlasBox && audit.additiveFlags.length > 0) {
+    getVerifiedAtlas().then((atlas) => {
+      if (!atlas?.ok) return;
+      const codes = new Set(audit.additiveFlags.map((f) => f.code.toUpperCase()));
+      const matches = (atlas.catalog?.additives || []).filter((a) => codes.has(a.code.toUpperCase()));
+      if (!matches.length) return;
+      atlasBox.innerHTML = `
+        <div class="atlas-enrich-box">
+          <strong>Live Cross-Site Regulatory Enrichment from <a href="https://taffy92.github.io/additive-atlas/" target="_blank" rel="noopener">AdditiveAtlas ↗</a></strong>
+          <span class="pill-small">SHA-256 Pin Verified ✓ (${esc(atlas.sha256.slice(0, 12))}…)</span>
+          <ul class="finding-list warn" style="margin-top:6px;">
+            ${matches
+              .map(
+                (m) =>
+                  `<li><strong>${esc(m.code)} ${esc(m.name)}</strong>${m.divergence ? " [EU/US DIVERGENCE]" : ""} — <strong>EU:</strong> ${esc(m.euStatus)} | <strong>U.S.:</strong> ${esc(m.usStatus)} | <strong>CA:</strong> ${esc(m.caStatus)} <em>(${esc(m.citation)})</em></li>`
+              )
+              .join("")}
+          </ul>
+        </div>`;
+    });
+  }
 }
 
 function renderRecallResults(data) {
