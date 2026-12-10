@@ -71,7 +71,13 @@ class PantryGuardBadge extends HTMLElement {
     const hits = audit.directAllergenHits.length
       ? `Allergens: ${audit.directAllergenHits.map((h) => h.label).join(", ")}`
       : `${audit.additiveFlags.length} caution additive(s)`;
-    pill.innerHTML = `<span class="pg-dot"></span> <strong>${res.product.product_name}</strong> · ${nutri}${nova ? ` · ${nova}` : ""} · ${hits}`;
+    pill.replaceChildren();
+    const dot = document.createElement("span");
+    dot.className = "pg-dot";
+    const nameEl = document.createElement("strong");
+    nameEl.textContent = String(res.product.product_name || "Unknown Product");
+    const summaryText = document.createTextNode(` · ${nutri}${nova ? ` · ${nova}` : ""} · ${hits}`);
+    pill.append(dot, document.createTextNode(" "), nameEl, summaryText);
   }
 }
 

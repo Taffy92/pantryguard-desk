@@ -116,8 +116,18 @@ export const App = {
     store.subscribe(() => {
       renderWatchlist();
       renderDossiers();
-      if (store.lastAudit) renderAuditResult(store.lastAudit);
-      if (store.lastRecalls) renderRecallResults(store.lastRecalls);
+      if (store.lastAudit) {
+        renderAuditResult(store.lastAudit);
+      } else {
+        const box = document.querySelector("#audit-result");
+        if (box) box.innerHTML = "";
+      }
+      if (store.lastRecalls) {
+        renderRecallResults(store.lastRecalls);
+      } else {
+        const rbox = document.querySelector("#recall-results");
+        if (rbox) rbox.innerHTML = "";
+      }
     });
   },
 };
@@ -378,6 +388,12 @@ function wireEvents() {
       renderPrivateVaultInputs();
       renderWatchlist();
       renderDossiers();
+      const lookupStatus = document.querySelector("#lookup-status");
+      if (lookupStatus) lookupStatus.textContent = "";
+      const auditSummary = document.querySelector("#self-audit-summary");
+      const auditGrid = document.querySelector("#self-audit-grid");
+      if (auditSummary) auditSummary.textContent = "Click 'Run 12-Check MVP 0.3 Self-Audit' to verify protocol, privacy, crypto, and live peers.";
+      if (auditGrid) auditGrid.innerHTML = "";
       const status = document.querySelector("#vault-status");
       if (status) status.textContent = "Exited demo sandbox — your saved browser vault is intact.";
       if (btn) btn.textContent = "▶ Run 1-Click Judge Demo";

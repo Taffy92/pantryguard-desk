@@ -135,7 +135,11 @@ export async function checkFdaFoodRecalls(query, { limit = 5, fetchFn = globalTh
     return { ok: false, reason: "Provide a brand, product name, or allergen keyword to search FDA food recalls." };
   }
   const safeLimit = Math.max(1, Math.min(10, Number(limit) || 5));
-  const sanitizedTerm = cleaned.replace(/["\\]/g, "").trim();
+  // Strictly sanitize Lucene query characters so untrusted terms cannot break openFDA's parser.
+  const sanitizedTerm = cleaned.replace(/[^A-Za-z0-9\s\-&']/g, " ").replace(/\s+/g, " ").trim();
+  if (!sanitizedTerm) {
+    return { ok: false, reason: "Provide a valid alphanumeric brand, product name, or allergen keyword for FDA recall search." };
+  }
   const searchExpr = `(product_description:"${sanitizedTerm}"+OR+recalling_firm:"${sanitizedTerm}"+OR+reason_for_recall:"${sanitizedTerm}")`;
   const url = `${FDA_FOOD_RECALL_URL}?search=${encodeURIComponent(searchExpr)}&sort=report_date:desc&limit=${safeLimit}`;
 
@@ -201,6 +205,17 @@ export function auditFoodSafety({
 } = {}) {
   const text = String(ingredientsText || product?.ingredients_text || "").trim();
   const lowerText = text.toLowerCase();
+  // Mask explicit negation phrases ("gluten-free", "peanut-free", "free of milk", "without soy", "non-dairy")
+  // before keyword scanning so allergen-free labels do not trigger false positives.
+  // Authoritative Open Food Facts allergens_tags are still respected independently.
+  const NEGATED_ALLERGEN_RE =
+    /\b(?:(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|sul[pf]ites?)[\s-]+free|(?:free\s+of|without)\s+(?:gluten|wheat|peanuts?|tree\s+nuts?|nuts?|milk|dairy|lactose|soya?|eggs?|sesame|fish|shellfish|sul[pf]ites?)|non[\s-]+dairy)\b/gi;
+  const scanText = lowerText.replace(NEGATED_ALLERGEN_RE, " ");
+  // Non-dairy botanical culinary phrases masked ONLY when scanning the milk/dairy category
+  // (e.g. "peanut butter" still triggers peanuts and "almond milk" still triggers tree_nuts).
+  const NON_DAIRY_CULINARY_RE =
+    /\b(?:(?:cocoa|cacao|shea|peanut|almond|cashew|hazelnut|pistachio|sunflower(?:\s+seed)?|pumpkin\s+seed|apple)\s+butter|(?:oat|almond|soya?|coconut|rice|cashew|hemp|pea|flax|macadamia)\s+milk|coconut\s+cream|cream\s+of\s+tartar)\b/gi;
+  const milkScanText = scanText.replace(NON_DAIRY_CULINARY_RE, " ");
   const normAllergensTags = (allergensTags.length ? allergensTags : product?.allergens_tags || []).map((t) => String(t).toLowerCase());
   const normTracesTags = (tracesTags.length ? tracesTags : product?.traces_tags || []).map((t) => String(t).toLowerCase());
   const normAdditivesTags = (additivesTags.length ? additivesTags : product?.additives_tags || []).map((t) => String(t).toLowerCase());
@@ -215,9 +230,10 @@ export function auditFoodSafety({
   for (const allergen of SafetyData.ALLERGENS) {
     const tagMatched = allergen.tags.some((t) => normAllergensTags.includes(t));
     const traceMatched = allergen.tags.some((t) => normTracesTags.includes(t));
+    const targetText = allergen.id === "milk" ? milkScanText : scanText;
     const keywordMatches = allergen.keywords.filter((kw) => {
       const re = new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
-      return re.test(lowerText);
+      return re.test(targetText);
     });
 
     const isDirect = tagMatched || keywordMatches.length > 0;

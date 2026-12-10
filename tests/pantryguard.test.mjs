@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { auditFoodSafety, scanOutboundForPii, lookupFoodProduct } from "../js/audit-engine.js";
+import { auditFoodSafety, scanOutboundForPii, lookupFoodProduct, checkFdaFoodRecalls } from "../js/audit-engine.js";
 import { DossierSigner } from "../js/crypto-receipt.js";
 import { PantryStore } from "../js/pantry-store.js";
 import { registerActions as registerSiteActions } from "../site-actions.js";
@@ -192,4 +192,47 @@ test("published Open Agentic Web manifest and compiled network JSON exist and ma
   assert.equal(network.tools.length, 2);
   assert.ok(fs.existsSync(path.join(ROOT, "bridge", "action-bridge.html")));
   assert.ok(fs.existsSync(path.join(ROOT, ".well-known", "nsdeploy.json")));
+});
+
+test("negated allergen phrases and non-dairy botanical compounds do not trigger false positives", () => {
+  const negated = auditFoodSafety({
+    ingredientsText:
+      "Gluten-free oats, peanut-free sunflower oil, milk-free dark chocolate, dairy-free oat milk, cocoa butter, coconut cream, cream of tartar, free of soy, without eggs, non-dairy.",
+    userAllergens: ["peanuts", "tree_nuts", "milk", "gluten", "soy", "eggs"],
+    novaGroup: 1,
+  });
+  assert.equal(negated.verdict, "NO_MATCH_FOUND");
+  assert.equal(negated.directAllergenHits.length, 0);
+
+  // Peanut butter + almond milk MUST still flag peanuts and tree_nuts, but NOT milk!
+  const nutSpread = auditFoodSafety({
+    ingredientsText: "Roasted peanut butter, unsweetened almond milk, sea salt.",
+    userAllergens: ["peanuts", "tree_nuts", "milk"],
+    novaGroup: 2,
+  });
+  assert.equal(nutSpread.verdict, "ALLERGEN_DETECTED");
+  const hitIds = nutSpread.directAllergenHits.map((h) => h.id).sort();
+  assert.deepEqual(hitIds, ["peanuts", "tree_nuts"]);
+});
+
+test("openFDA recall query strictly sanitizes Lucene syntax characters and rejects empty terms", async () => {
+  let capturedUrl = "";
+  const mockFetch = async (url) => {
+    capturedUrl = url;
+    return { status: 404, ok: false };
+  };
+  const res = await checkFdaFoodRecalls('Ferrero) OR (status:Ongoing* [2020 TO 2026])', { fetchFn: mockFetch });
+  assert.equal(res.ok, true);
+  const decoded = decodeURIComponent(capturedUrl);
+  assert.equal(decoded.includes("status:Ongoing"), false);
+  assert.equal(decoded.includes("*"), false);
+  assert.equal(decoded.includes("["), false);
+
+  const emptyRes = await checkFdaFoodRecalls('***()::""', { fetchFn: mockFetch });
+  assert.equal(emptyRes.ok, false);
+});
+
+test("embeddable pantryguard-badge.js does not interpolate untrusted product data into innerHTML", () => {
+  const src = fs.readFileSync(path.join(ROOT, "pantryguard-badge.js"), "utf8");
+  assert.equal(src.includes("pill.innerHTML"), false);
 });
