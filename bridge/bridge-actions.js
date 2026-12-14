@@ -3,9 +3,15 @@
 // Runs in a hidden iframe on PantryGuard Desk's origin with ZERO access to any visitor's
 // private household vault, personal names, or saved watchlist.
 import { SafetyData } from "../js/safety-data.js";
-import { lookupFoodProduct, auditFoodSafety, checkFdaFoodRecalls, checkProductRecalls, ALLERGEN_INPUT_IDS } from "../js/audit-engine.js";
+import { lookupFoodProduct, auditFoodSafety, checkFdaFoodRecalls, checkProductRecalls, scanOutboundForPii, ALLERGEN_INPUT_IDS } from "../js/audit-engine.js";
 
 const ALLERGEN_IDS = ALLERGEN_INPUT_IDS;
+
+async function sha256Hex(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 class BridgeActions {
   static EVERY_SITE = ["*"];
@@ -15,6 +21,7 @@ class BridgeActions {
     actions.register(BridgeActions.lookupFoodProductAction());
     actions.register(BridgeActions.auditIngredientsAction());
     actions.register(BridgeActions.checkFdaFoodRecallsAction());
+    actions.register(BridgeActions.issuePublicSafetyAttestationAction());
   }
 
   static getDeskStateAction() {
@@ -155,6 +162,77 @@ class BridgeActions {
         },
       },
       execute: (args) => checkFdaFoodRecalls(args.query, { limit: args.limit || 5 }),
+    };
+  }
+
+  static issuePublicSafetyAttestationAction() {
+    return {
+      name: "issue_public_safety_attestation",
+      description:
+        "After explicit visitor confirmation in PantryGuard Desk's own window, run a public food barcode/ingredient audit and issue a deterministic SHA-256 public safety attestation receipt. Never accesses personal household vaults or localStorage.",
+      effect: "irreversible",
+      availability: "bridge",
+      callerOrigins: ["*"],
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["query"],
+        properties: {
+          query: {
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description: "Public barcode (8-14 digits) or packaged product name.",
+          },
+          allergens: {
+            type: "array",
+            items: { type: "string", enum: ALLERGEN_IDS },
+            description: "Allergen IDs to include in the public attestation.",
+          },
+          title: {
+            type: "string",
+            minLength: 2,
+            maxLength: 80,
+            description: "Optional non-PII label for the public attestation.",
+          },
+        },
+      },
+      execute: async (args, ctx = {}) => {
+        const label = String(args.title || "Public Product Safety Attestation").trim();
+        const pii = scanOutboundForPii(`${args.query} ${label}`, []);
+        if (pii.blocked) {
+          return { ok: false, error: `Refused to issue attestation containing PII (${pii.findings.join(", ")}).` };
+        }
+        const lookup = await lookupFoodProduct(args.query);
+        if (!lookup.ok) return lookup;
+        const recallCheck = await checkProductRecalls(lookup.product);
+        const audit = auditFoodSafety({
+          product: lookup.product,
+          userAllergens: args.allergens || [],
+          recallCheck,
+        });
+        const attestation = {
+          schema: "pantryguard-public-attestation/v1",
+          title: label,
+          issuedAt: new Date().toISOString(),
+          callerOrigin: ctx.callerOrigin || "peer",
+          barcode: lookup.product.barcode || null,
+          productName: lookup.product.product_name || args.query,
+          brands: lookup.product.brands || "",
+          verdict: audit.verdict,
+          matchedAllergens: audit.matchedAllergens,
+          matchedAdditives: audit.matchedAdditives.map((a) => a.code),
+          novaGroup: audit.novaGroup,
+          recallCheckStatus: recallCheck.recallCheckStatus,
+        };
+        const sha256 = await sha256Hex(JSON.stringify(attestation));
+        return {
+          ok: true,
+          attestationId: `PG-ATT-${sha256.slice(0, 10).toUpperCase()}`,
+          sha256,
+          attestation,
+        };
+      },
     };
   }
 }

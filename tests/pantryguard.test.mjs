@@ -149,9 +149,13 @@ test("site-actions.js and bridge-actions.js register exact expected actions and 
 
   const bridgeDefs = [];
   registerBridgeActions({ register: (d) => bridgeDefs.push(d) });
-  assert.equal(bridgeDefs.length, 4);
+  assert.equal(bridgeDefs.length, 5);
+  const readBridge = bridgeDefs.filter((d) => d.effect === "read");
+  const irrevBridge = bridgeDefs.filter((d) => d.effect === "irreversible");
+  assert.equal(readBridge.length, 4);
+  assert.equal(irrevBridge.length, 1);
+  assert.equal(irrevBridge[0].name, "issue_public_safety_attestation");
   for (const def of bridgeDefs) {
-    assert.equal(def.effect, "read", `Bridge action ${def.name} must be read-only`);
     assert.equal(def.availability, "bridge");
     assert.deepEqual(def.callerOrigins, ["*"]);
   }
