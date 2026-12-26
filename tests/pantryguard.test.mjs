@@ -308,3 +308,25 @@ test("E-number variants match only the declared additive", () => {
   assert.equal(auditFoodSafety({ ingredientsText: "E 250" }).additiveFlags[0].code, "E250");
   assert.deepEqual(auditFoodSafety({ ingredientsText: "caramel color (E150a)" }).additiveFlags, []);
 });
+
+test("EU Annex II derived allergen ingredients (surimi, marzipan, tempeh) are flagged", () => {
+  const cases = [
+    ["surimi", "fish", "Fish"],
+    ["marzipan", "tree_nuts", "Tree Nuts"],
+    ["tempeh", "soy", "Soy"],
+  ];
+  for (const [ingredient, id, label] of cases) {
+    const ingredientsText = `Water, salt, ${ingredient}`;
+    const direct = auditFoodSafety({ ingredientsText, userAllergens: [id] });
+    assert.equal(direct.verdict, "ALLERGEN_DETECTED");
+    assert.equal(direct.directAllergenHits.length, 1);
+    assert.equal(direct.directAllergenHits[0].id, id);
+
+    // Also verify default bridge call with no userAllergens populates otherDetectedAllergens
+    const detected = auditFoodSafety({ ingredientsText });
+    assert.ok(
+      detected.otherDetectedAllergens.includes(label),
+      `Expected "${label}" in otherDetectedAllergens for "${ingredient}"`
+    );
+  }
+});

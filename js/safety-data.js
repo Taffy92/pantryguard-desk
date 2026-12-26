@@ -18,7 +18,7 @@ export const SafetyData = {
       keywords: [
         "hazelnut", "hazelnuts", "almond", "almonds", "walnut", "walnuts",
         "cashew", "cashews", "pistachio", "pistachios", "pecan", "pecans",
-        "macadamia", "brazil nut", "pine nut", "tree nut", "chestnut",
+        "macadamia", "brazil nut", "pine nut", "tree nut", "chestnut", "marzipan",
       ],
     },
     {
@@ -43,7 +43,7 @@ export const SafetyData = {
       id: "soy",
       label: "Soy",
       tags: ["en:soybeans"],
-      keywords: ["soy", "soya", "soybean", "soybeans", "soy lecithin", "tofu", "edamame", "miso"],
+      keywords: ["soy", "soya", "soybean", "soybeans", "soy lecithin", "tofu", "edamame", "miso", "tempeh"],
     },
     {
       id: "eggs",
@@ -85,7 +85,7 @@ export const SafetyData = {
       id: "fish",
       label: "Fish",
       tags: ["en:fish"],
-      keywords: ["fish", "anchovy", "anchovies", "salmon", "tuna", "cod", "pollock", "tilapia", "sardine", "fish sauce"],
+      keywords: ["fish", "anchovy", "anchovies", "salmon", "tuna", "cod", "pollock", "tilapia", "sardine", "sardines", "surimi", "fish sauce"],
     },
     {
       id: "sesame",
